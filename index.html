@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Penalty Legend">
+<meta name="theme-color" content="#050b18">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="assets/icon-180.png">
+<link rel="icon" href="assets/icon-192.png">
+<title>Penalty Legend</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="c"></canvas>
+<canvas id="fx"></canvas>
+
+<div id="vignette"></div>
+<div id="bars"><i></i><i></i></div>
+<div id="flash"></div>
+
+<div id="hud" class="hidden">
+  <div class="hud-l"><span id="roundName">GROUP STAGE</span><span id="tag"></span></div>
+  <div class="hud-c" id="dots"></div>
+  <div class="hud-r"><span id="score">0</span></div>
+</div>
+
+<div id="banner"><b id="bannerText"></b><small id="bannerSub"></small></div>
+<div id="hint" class="hidden"><span class="finger"></span>SWIPE UP FROM THE BALL TO SHOOT</div>
+
+<div id="menu" class="panel">
+  <img class="menu-face" src="assets/face.png" alt="">
+  <h1>PENALTY<br><span>LEGEND</span></h1>
+  <p class="sub">Five kicks a round. Score three to go through.<br>Swipe up to shoot. A longer swipe lifts it higher, the angle picks the side, a faster flick hits it harder, and a bent swipe curves it.</p>
+  <button id="playBtn">PLAY</button>
+  <p class="best">BEST <b id="bestMenu">0</b></p>
+</div>
+
+<div id="modal" class="panel hidden">
+  <img class="modal-face" id="modalFace" src="assets/face.png" alt="">
+  <h2 id="modalTitle">ROUND CLEARED</h2>
+  <p id="modalText"></p>
+  <button id="modalBtn">NEXT ROUND</button>
+</div>
+
+<button id="muteBtn" class="hidden" aria-label="Toggle sound">🔊</button>
+
+<script type="module" src="game.js"></script>
+<script>
+if ('serviceWorker' in navigator) {
+  addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}))
+}
+</script>
+</body>
+</html>
