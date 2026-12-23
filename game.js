@@ -1,12 +1,18 @@
 /* Penalty Legend — 3D swipe-to-shoot penalty game (Three.js) */
 import * as THREE from './lib/three.module.js'
-import { makeHuman, lerpPose } from './rig.js'
+import { makeHuman } from './rig.js'
+import { createKeeper, decideSave } from './keeper.js'
+import { createStriker } from './striker.js'
+import { createEnding, TRIP, endText } from './ending.js'
+import { createFace } from './face.js'
+import { createMedics } from './medics.js'
+import { buildStadium, setupLook, ballTexture } from './stadium.js'
+import { loadLegendHead, toyHead } from './toyhead.js'
 
 const $ = (id) => document.getElementById(id)
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
 const lerp = (a, b, t) => a + (b - a) * t
 const easeOut = (t) => 1 - Math.pow(1 - t, 3)
-const easeIn = (t) => t * t * t
 const easeInOut = (t) => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
 const rand = (a, b) => a + Math.random() * (b - a)
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
@@ -27,20 +33,31 @@ const NET_D = 1.8
 const canvas = $('c')
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
-renderer.outputColorSpace = THREE.SRGBColorSpace
-renderer.toneMapping = THREE.ACESFilmicToneMapping
-renderer.toneMappingExposure = 1.1
-renderer.shadowMap.enabled = true
-renderer.shadowMap.type = THREE.PCFSoftShadowMap
+setupLook(renderer) // tone mapping, exposure, shadow type
 
 const scene = new THREE.Scene()
-scene.background = new THREE.Color(0x060d1f)
-scene.fog = new THREE.Fog(0x060d1f, 45, 120)
 const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 300)
 const camLook = V()
 
 const fx = $('fx'), fxc = fx.getContext('2d')
 let W = 1, H = 1
+// picture sharpness adapts to the device: drops a notch when frames run long, and goes back
+// for good if that didn't buy any speed (then something else, like a 30 fps screen, is the limit)
+const SHARP = [2, 1.6, 1.3, 1].filter((v) => v < (window.devicePixelRatio || 1))
+SHARP.unshift(Math.min(window.devicePixelRatio || 1, 2))
+const quality = { level: 0, acc: 0, n: 0, skip: 90, before: 0, locked: false }
+function setSharp (level) { quality.level = level; quality.skip = 20; renderer.setPixelRatio(SHARP[level]); stadium.setLevel(level); resize() }
+function watchSpeed (ms) {
+  if (quality.locked) return
+  if (document.hidden || ms > 250) { quality.skip = 30; return }
+  if (quality.skip > 0) { quality.skip--; return }
+  quality.acc += ms
+  if (++quality.n < 45) return
+  const avg = quality.acc / quality.n; quality.acc = quality.n = 0
+  if (quality.before && avg > quality.before * 0.88) { quality.locked = true; setSharp(quality.level - 1); return }
+  quality.before = 0
+  if (avg > 22 && quality.level < SHARP.length - 1) { quality.before = avg; setSharp(quality.level + 1) }
+}
 function resize () {
   W = window.innerWidth; H = window.innerHeight
   renderer.setSize(W, H, false)
@@ -52,18 +69,6 @@ function resize () {
   camera.fov = aspect < 1 ? clamp(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(17.5)) / aspect) * 180 / Math.PI, 50, 76) : 50
   camera.updateProjectionMatrix()
 }
-
-/* lights */
-scene.add(new THREE.HemisphereLight(0xc8d8ff, 0x20401f, 1.1))
-const sun = new THREE.DirectionalLight(0xfff4e0, 2.6)
-sun.position.set(9, 22, 20); sun.target.position.set(0, 0, 6)
-sun.castShadow = true
-sun.shadow.mapSize.set(1024, 1024)
-Object.assign(sun.shadow.camera, { left: -15, right: 15, top: 15, bottom: -15, near: 1, far: 70 })
-sun.shadow.bias = -0.0005
-scene.add(sun, sun.target)
-const rim = new THREE.DirectionalLight(0x9fc4ff, 1.0)
-rim.position.set(-10, 12, -20); scene.add(rim)
 
 /* ---------- helpers ---------- */
 function canvasTex (w, h, draw, repeat) {
@@ -86,354 +91,59 @@ function mesh (geo, material, { cast = true, receive = false } = {}) {
    ====================================================================== */
 const world = new THREE.Group(); scene.add(world)
 
-const grassTex = canvasTex(256, 256, (g, w, h) => {
-  const r = mulberry(7)
-  g.fillStyle = '#2f8f3e'; g.fillRect(0, 0, w, h / 2)
-  g.fillStyle = '#28803a'; g.fillRect(0, h / 2, w, h / 2)
-  for (let i = 0; i < 5000; i++) {
-    g.fillStyle = `rgba(${r() < 0.5 ? '0,0,0' : '255,255,255'},${r() * 0.06})`
-    g.fillRect(r() * w, r() * h, 1, 2)
-  }
-}, [10, 12])
-const pitch = mesh(new THREE.PlaneGeometry(100, 100), mat(0xffffff, { map: grassTex, roughness: 0.95 }), { cast: false, receive: true })
-pitch.rotation.x = -Math.PI / 2; pitch.position.z = 12; world.add(pitch)
+const stadium = buildStadium({ scene, world, renderer, canvasTex, goalW: GOAL_W, goalH: GOAL_H, netD: NET_D }) // pitch, lines, goal, net, crowd, snow
+const { netHit, updateNet } = stadium
 
-const lineMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, emissive: 0x333333 })
-function line (x1, z1, x2, z2, w = 0.12) {
-  const len = Math.hypot(x2 - x1, z2 - z1)
-  const m = mesh(new THREE.PlaneGeometry(len + w, w), lineMat, { cast: false, receive: true })
-  m.rotation.x = -Math.PI / 2; m.rotation.z = -Math.atan2(z2 - z1, x2 - x1)
-  m.position.set((x1 + x2) / 2, 0.006, (z1 + z2) / 2); world.add(m)
-}
-line(-34, 0, 34, 0)
-line(-9.16, 0, -9.16, 5.5); line(9.16, 0, 9.16, 5.5); line(-9.16, 5.5, 9.16, 5.5)
-line(-20.16, 0, -20.16, 16.5); line(20.16, 0, 20.16, 16.5); line(-20.16, 16.5, 20.16, 16.5)
-{
-  const a0 = Math.acos(5.5 / 9.15), n = 14
-  for (let i = 0; i < n; i++) {
-    const a = -a0 + (2 * a0) * i / n, b = -a0 + (2 * a0) * (i + 1) / n
-    line(Math.sin(a) * 9.15, 11 + Math.cos(a) * 9.15, Math.sin(b) * 9.15, 11 + Math.cos(b) * 9.15)
-  }
-  const spot = mesh(new THREE.CircleGeometry(0.15, 20), lineMat, { cast: false, receive: true })
-  spot.rotation.x = -Math.PI / 2; spot.position.set(0, 0.007, 11); world.add(spot)
-}
-
-// goal frame
-const postMat = mat(0xffffff, { roughness: 0.3 })
-const supportMat = mat(0xd0d0d0)
-for (const x of [-HALF_W, HALF_W]) {
-  const p = mesh(new THREE.CylinderGeometry(POST_R, POST_R, GOAL_H + POST_R, 16), postMat)
-  p.position.set(x, (GOAL_H + POST_R) / 2, 0); world.add(p)
-  const back = mesh(new THREE.CylinderGeometry(0.03, 0.03, GOAL_H, 8), supportMat)
-  back.position.set(x, GOAL_H / 2, -NET_D); world.add(back)
-  const top = mesh(new THREE.CylinderGeometry(0.03, 0.03, NET_D, 8), supportMat)
-  top.rotation.x = Math.PI / 2; top.position.set(x, GOAL_H, -NET_D / 2); world.add(top)
-}
-{
-  const bar = mesh(new THREE.CylinderGeometry(POST_R, POST_R, GOAL_W + POST_R * 2, 16), postMat)
-  bar.rotation.z = Math.PI / 2; bar.position.set(0, GOAL_H, 0); world.add(bar)
-}
-// net
-const netTex = canvasTex(64, 64, (g, w, h) => {
-  g.clearRect(0, 0, w, h); g.strokeStyle = 'rgba(255,255,255,0.95)'; g.lineWidth = 4
-  g.strokeRect(0, 0, w, h)
-})
-netTex.wrapS = netTex.wrapT = THREE.RepeatWrapping
-function netMat (rx, ry) {
-  const t = netTex.clone(); t.needsUpdate = true; t.repeat.set(rx, ry)
-  return new THREE.MeshBasicMaterial({ map: t, transparent: true, alphaTest: 0.25, side: THREE.DoubleSide, depthWrite: false, opacity: 0.85 })
-}
-const CELL = 0.16
-const netBackGeo = new THREE.PlaneGeometry(GOAL_W, GOAL_H, 30, 12)
-const netBack = new THREE.Mesh(netBackGeo, netMat(GOAL_W / CELL, GOAL_H / CELL))
-netBack.position.set(0, GOAL_H / 2, -NET_D); world.add(netBack)
-const netBase = Float32Array.from(netBackGeo.attributes.position.array)
-const netVel = new Float32Array(netBase.length / 3)
-const netOff = new Float32Array(netBase.length / 3)
-{
-  const roof = new THREE.Mesh(new THREE.PlaneGeometry(GOAL_W, NET_D), netMat(GOAL_W / CELL, NET_D / CELL))
-  roof.rotation.x = Math.PI / 2; roof.position.set(0, GOAL_H, -NET_D / 2); world.add(roof)
-  for (const s of [-1, 1]) {
-    const side = new THREE.Mesh(new THREE.PlaneGeometry(NET_D, GOAL_H), netMat(NET_D / CELL, GOAL_H / CELL))
-    side.rotation.y = Math.PI / 2; side.position.set(s * HALF_W, GOAL_H / 2, -NET_D / 2); world.add(side)
-  }
-}
-function netHit (x, y, power) {
-  for (let i = 0; i < netOff.length; i++) {
-    const dx = netBase[i * 3] - x, dy = netBase[i * 3 + 1] + GOAL_H / 2 - y
-    netVel[i] -= Math.exp(-(dx * dx + dy * dy) / 0.7) * power * 7
-  }
-}
-function updateNet (dt) {
-  const pos = netBackGeo.attributes.position
-  for (let i = 0; i < netOff.length; i++) {
-    netVel[i] += -netOff[i] * 60 * dt
-    netVel[i] *= Math.pow(0.04, dt)
-    netOff[i] += netVel[i] * dt
-    pos.array[i * 3 + 2] = netBase[i * 3 + 2] + netOff[i]
-  }
-  pos.needsUpdate = true
-}
-
-// crowd stands (two texture frames: calm / jumping)
-function crowdTex (seed) {
-  return canvasTex(1024, 256, (g, w, h) => {
-    const r = mulberry(seed)
-    g.fillStyle = '#0d1424'; g.fillRect(0, 0, w, h)
-    const cols = ['#e63946', '#f1faee', '#ffd400', '#1d7bd8', '#ff7a00', '#2ec4b6', '#ffffff', '#c1121f', '#7b2cbf', '#2a9d8f']
-    const skin = ['#f1c9a5', '#e0ac85', '#c68863', '#8d5a3b', '#f6d7bd']
-    const rowH = 32
-    for (let row = 0; row < h / rowH; row++) {
-      const y = row * rowH
-      g.fillStyle = '#1b2437'; g.fillRect(0, y + rowH - 8, w, 8)
-      for (let x = (row % 2) * 6; x < w; x += 13 + r() * 3) {
-        if (r() < 0.06) continue
-        const up = seed === 2 && r() < 0.6 ? -6 : 0
-        const c = cols[Math.floor(r() * cols.length)]
-        g.fillStyle = c; g.fillRect(x, y + 12 + up, 10, 14)
-        g.fillStyle = skin[Math.floor(r() * skin.length)]
-        g.beginPath(); g.arc(x + 5, y + 8 + up, 4.5, 0, 7); g.fill()
-        if (r() < 0.07) { g.fillStyle = '#d90f1f'; g.beginPath(); g.moveTo(x, y + 6 + up); g.lineTo(x + 10, y + 6 + up); g.lineTo(x + 7, y - 4 + up); g.fill() } // santa hats
-        if (seed === 2 && up && r() < 0.5) { g.fillStyle = c; g.fillRect(x - 2, y - 4 + up, 3, 12); g.fillRect(x + 9, y - 4 + up, 3, 12) }
-      }
-    }
-  })
-}
-const crowdA = crowdTex(1), crowdB = crowdTex(2)
-const crowdMats = []
-function stand (w, h, pos, rotY, tilt) {
-  const t1 = crowdA.clone(), t2 = crowdB.clone()
-  for (const t of [t1, t2]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(w / 26, h / 6.5); t.needsUpdate = true }
-  const m = new THREE.MeshLambertMaterial({ map: t1 }); m.userData = { a: t1, b: t2 }
-  crowdMats.push(m)
-  const s = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m)
-  s.position.copy(pos); s.rotation.order = 'YXZ'; s.rotation.y = rotY; s.rotation.x = -tilt
-  world.add(s)
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(w, 0.6, 9), mat(0x111827))
-  roof.position.set(0, h / 2 + 1.5, -3); roof.rotation.x = tilt; s.add(roof)
-}
-stand(64, 24, V(0, 11, -24), 0, 0.62)
-stand(72, 24, V(-31, 11, 20), Math.PI / 2, 0.62)
-stand(72, 24, V(31, 11, 20), -Math.PI / 2, 0.62)
-{
-  const wall = new THREE.Mesh(new THREE.BoxGeometry(110, 2.2, 1), mat(0x0b1220))
-  wall.position.set(0, 1.1, -14.5); world.add(wall)
-}
-
-// LED ad boards
-const adTex = canvasTex(2048, 96, (g, w, h) => {
-  const grd = g.createLinearGradient(0, 0, 0, h); grd.addColorStop(0, '#0b3d91'); grd.addColorStop(1, '#06204d')
-  g.fillStyle = grd; g.fillRect(0, 0, w, h)
-  g.font = '900 italic 62px -apple-system, Arial'; g.textBaseline = 'middle'
-  const items = [['MERRY CHRISTMAS', '#ffd400'], ['★', '#ffffff'], ['PENALTY LEGEND', '#ffffff'], ['★', '#ff3b3b'], ['HO HO HO', '#2ee66b'], ['★', '#ffffff']]
-  let x = 20
-  for (const [txt, c] of items) { g.fillStyle = c; g.fillText(txt, x, h / 2 + 3); x += g.measureText(txt).width + 50 }
-}, [3, 1])
-const adMat = new THREE.MeshBasicMaterial({ map: adTex, toneMapped: false })
-{
-  const b = new THREE.Mesh(new THREE.BoxGeometry(60, 0.95, 0.15), adMat)
-  b.position.set(0, 0.48, -5); world.add(b)
-  for (const s of [-1, 1]) {
-    const sb = new THREE.Mesh(new THREE.BoxGeometry(40, 0.95, 0.15), adMat)
-    sb.rotation.y = Math.PI / 2; sb.position.set(s * 24, 0.48, 14); world.add(sb)
-  }
-}
-
-// floodlights
-const glowTex = canvasTex(128, 128, (g, w, h) => {
-  const rg = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2)
-  rg.addColorStop(0, 'rgba(255,255,240,1)'); rg.addColorStop(0.25, 'rgba(255,250,220,.6)'); rg.addColorStop(1, 'rgba(255,250,220,0)')
-  g.fillStyle = rg; g.fillRect(0, 0, w, h)
-})
-for (const [x, z] of [[-34, -20], [34, -20], [-34, 40], [34, 40]]) {
-  const pole = new THREE.Mesh(new THREE.BoxGeometry(0.8, 34, 0.8), mat(0x1b2335))
-  pole.position.set(x, 17, z); world.add(pole)
-  const panel = new THREE.Mesh(new THREE.BoxGeometry(7, 3.5, 0.6), new THREE.MeshBasicMaterial({ color: 0xfffbe8 }))
-  panel.position.set(x, 34, z); panel.lookAt(0, 0, 8); world.add(panel)
-  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xfff6d8, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }))
-  glow.scale.set(26, 26, 1); glow.position.set(x, 34, z); world.add(glow)
-}
-
-// snow
-const SNOW = 1400
-const snowGeo = new THREE.BufferGeometry()
-const snowPos = new Float32Array(SNOW * 3)
-for (let i = 0; i < SNOW; i++) { snowPos[i * 3] = rand(-30, 30); snowPos[i * 3 + 1] = rand(0, 26); snowPos[i * 3 + 2] = rand(-15, 30) }
-snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3))
 const flakeTex = canvasTex(32, 32, (g) => {
   const rg = g.createRadialGradient(16, 16, 0, 16, 16, 16); rg.addColorStop(0, 'rgba(255,255,255,1)'); rg.addColorStop(1, 'rgba(255,255,255,0)')
   g.fillStyle = rg; g.fillRect(0, 0, 32, 32)
 })
-const snow = new THREE.Points(snowGeo, new THREE.PointsMaterial({ size: 0.13, map: flakeTex, transparent: true, depthWrite: false, opacity: 0.9 }))
-scene.add(snow)
 let T = 0
-function updateSnow (dt) {
-  for (let i = 0; i < SNOW; i++) {
-    snowPos[i * 3 + 1] -= dt * (0.9 + (i % 7) * 0.12)
-    snowPos[i * 3] += Math.sin(T + i) * dt * 0.25
-    if (snowPos[i * 3 + 1] < 0) snowPos[i * 3 + 1] = 26
-  }
-  snowGeo.attributes.position.needsUpdate = true
-}
 
 /* ======================================================================
    Ball
    ====================================================================== */
-const ballTex = canvasTex(512, 256, (g, w, h) => {
-  g.fillStyle = '#fafafa'; g.fillRect(0, 0, w, h)
-  g.fillStyle = '#111'
-  const pent = (cx, cy, r, sx = 1) => {
-    g.beginPath()
-    for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + i * Math.PI * 2 / 5; g.lineTo(cx + Math.cos(a) * r * sx, cy + Math.sin(a) * r) }
-    g.fill()
-  }
-  for (let i = 0; i < 5; i++) { pent(i * w / 5 + w / 10, h * 0.36, 26, 1.1); pent(i * w / 5, h * 0.68, 26, 1.1); pent(i * w / 5 + w, h * 0.68, 26, 1.1) }
-  pent(w / 2, 10, 40, 6); pent(w / 2, h - 10, 40, 6)
-})
-const ball = mesh(new THREE.SphereGeometry(BALL_R, 32, 18), mat(0xffffff, { map: ballTex, roughness: 0.35 }), { cast: false })
+const ballTex = ballTexture(canvasTex)
+const ball = mesh(new THREE.SphereGeometry(BALL_R, 40, 24), mat(0xffffff, { map: ballTex, normalMap: ballTex.userData.normalMap, normalMapType: THREE.ObjectSpaceNormalMap, roughness: 0.27 }), { cast: true, receive: true })
 scene.add(ball)
-const ballShadow = new THREE.Mesh(new THREE.CircleGeometry(BALL_R * 1.1, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false }))
-ballShadow.rotation.x = -Math.PI / 2; scene.add(ballShadow)
 
 /* ======================================================================
    Characters (articulated rigs from rig.js)
    ====================================================================== */
 const texFn = (w, h, draw) => canvasTex(w, h, draw)
-const faceTex = new THREE.TextureLoader().load('assets/face.png')
-faceTex.colorSpace = THREE.SRGBColorSpace
-const FACE_ASPECT = 405 / 600
 
-/* ---------- the legend: 2 m tall, photo face ---------- */
-const P = makeHuman({ scale: 1.0, legs: 1.1, arms: 1.05, number: '10', texFn, chestBand: [0xffffff, 0xd8121b], cuffs: 0xd8121b, colors: { skin: 0xf0b08e, kit: 0x1b2a6b, kit2: 0xd8121b, shorts: 0xffffff, socks: 0xd8121b, boots: 0x111111 } })
+/* ---------- the legend: exactly 2 m tall, long and lanky, sculpted head ---------- */
+const LEGEND_H = 2.0
+const P = makeHuman({ scale: 0.86, legs: 1.24, arms: 1.24, neck: 1.25, shoulders: 1.05, build: { limb: 0.98, torso: 0.98, muscle: 0.95, hand: 1.08, boot: 1.08, foot: 1.03 }, folds: 0.0022, neckR: 0.077, neckLean: 0.012, headY: 0.23, headR: 0.17, number: '10', texFn, chestBand: [0xf7f5ef, 0xd8121b], cuffs: 0xd8121b, colors: { skin: 0xeaae8e, kit: 0x1f4aa3, kit2: 0xd8121b, shorts: 0xf4f1ea, socks: 0xd0161f, boots: 0x141418 } })
 scene.add(P.root)
-const HEAD_H = 0.66
-// back of the head (seen from behind): ginger hair
-const hairBlob = mesh(new THREE.SphereGeometry(0.17, 20, 16), mat(0xc77a3d, { roughness: 0.9 }))
-hairBlob.scale.set(1, 1.4, 1.1); hairBlob.position.set(0, 0.24, -0.02); P.j.head.add(hairBlob)
-// invisible head that still casts a shadow (sprites don't)
-const headShadow = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 10), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }))
-headShadow.scale.set(1, 1.5, 1); headShadow.position.y = 0.26; headShadow.castShadow = true; P.j.head.add(headShadow)
-// the photo face: pivot at the chin so it stays on the neck, rotated to follow the head on screen
-const faceMat = new THREE.SpriteMaterial({ map: faceTex, toneMapped: false, transparent: true, alphaTest: 0.05 })
-const faceSprite = new THREE.Sprite(faceMat)
-faceSprite.center.set(0.5, 0.04)
-faceSprite.scale.set(HEAD_H * FACE_ASPECT, HEAD_H, 1); faceSprite.position.set(0, -0.03, 0.05)
-P.j.head.add(faceSprite)
+const legendHead = new THREE.Group(); P.j.head.add(legendHead)
+loadLegendHead().then((h) => {
+  // size the head so that boots to hair is LEGEND_H
+  const box = new THREE.Box3().setFromObject(h), neckTop = P.hipH + P.dims.s * 0.55 + P.dims.neckLen
+  const k = (LEGEND_H - neckTop) / (box.max.y - 0.062)
+  h.scale.setScalar(k); h.position.set(0, -0.062 * k, 0.066 * k); legendHead.add(h)
+}).catch((e) => console.error('head', e))
+const face = createFace(legendHead)
 let faceWiggle = 0
-const _hp = V(), _hf = V(), _hu = V(), _q = new THREE.Quaternion(), _tc = V(), _p1 = V(), _p2 = V()
-function updateHeadBillboard () {
-  P.j.head.getWorldPosition(_hp)
-  P.j.head.getWorldQuaternion(_q)
-  _hf.set(0, 0, 1).applyQuaternion(_q)
-  _hu.set(0, 1, 0).applyQuaternion(_q)
-  _tc.copy(camera.position).sub(_hp).normalize()
-  const dot = _hf.dot(_tc), front = dot > 0.02
-  faceSprite.visible = front
-  faceSprite.scale.x = HEAD_H * FACE_ASPECT * (0.55 + 0.45 * clamp(dot * 1.6, 0, 1))
-  hairBlob.visible = !front
-  // screen-space angle of the head's "up" so the face tilts with the body (lying down, falling...)
-  _p1.copy(_hp).project(camera)
-  _p2.copy(_hp).addScaledVector(_hu, 0.3).project(camera)
-  const dx = (_p2.x - _p1.x) * camera.aspect, dy = _p2.y - _p1.y
-  faceMat.rotation = (Math.hypot(dx, dy) > 1e-5 ? Math.atan2(-dx, dy) : 0) + faceWiggle
-}
+const _hp = V(), _q = new THREE.Quaternion()
 
-/* ---------- keeper: 1.85 m, Santa hat ---------- */
-const K = makeHuman({ scale: 0.95, number: '1', texFn, colors: { skin: 0xd9a27e, kit: 0x18a558, kit2: 0x0b5d2e, shorts: 0x111111, socks: 0x18a558, boots: 0x222222, gloves: 0xf5f5f5 } })
-function simpleHead (R, skinMat, hairColor) {
-  const h = R.j.head
-  const sk = mesh(new THREE.SphereGeometry(0.115, 18, 14), skinMat); sk.scale.set(0.92, 1.08, 1); sk.position.y = 0.12; h.add(sk)
-  const hair = mesh(new THREE.SphereGeometry(0.12, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2.1), mat(hairColor, { roughness: 0.9 })); hair.position.set(0, 0.135, -0.01); h.add(hair)
-  for (const sd of [-1, 1]) {
-    const e = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 6), mat(0x111111)); e.position.set(sd * 0.04, 0.14, 0.1); h.add(e)
-    const ear = mesh(new THREE.SphereGeometry(0.03, 8, 6), skinMat); ear.scale.set(0.5, 1, 0.8); ear.position.set(sd * 0.108, 0.12, 0); h.add(ear)
-  }
-  const nose = mesh(new THREE.ConeGeometry(0.02, 0.05, 8), skinMat); nose.rotation.x = Math.PI / 2; nose.position.set(0, 0.11, 0.12); h.add(nose)
-  return h
-}
-{
-  const h = simpleHead(K, K.mats.skin, 0x2b1a10)
-  const hat = mesh(new THREE.ConeGeometry(0.13, 0.32, 18), mat(0xd90f1f)); hat.position.set(0, 0.36, -0.05); hat.rotation.x = -0.5; h.add(hat)
-  const brim = mesh(new THREE.TorusGeometry(0.115, 0.032, 8, 20), mat(0xffffff)); brim.rotation.x = Math.PI / 2 - 0.15; brim.position.set(0, 0.22, -0.01); h.add(brim)
-  const pom = mesh(new THREE.SphereGeometry(0.045, 10, 8), mat(0xffffff)); pom.position.set(0, 0.47, -0.2); h.add(pom)
-}
+/* ---------- keeper: stocky, 1.8 m, Santa hat ---------- */
+const K = makeHuman({ scale: 0.9, arms: 1.06, build: { limb: 1.18, torso: 1.16, foot: 1.05 }, shoulders: 1.12, longSleeves: true, headY: 0.18, headR: 0.17, neckR: 0.055, number: '1', texFn, colors: { skin: 0xe0a27c, kit: 0x18a04f, kit2: 0xf4f1ea, shorts: 0x1c1f26, socks: 0x18a04f, boots: 0xf4f1ea, sole: 0x18a04f, gloves: 0xffc21a } })
+K.j.head.add(toyHead({ skin: 0xe0a27c, hair: 0x3a2417, beard: true, hat: 'santa', size: 0.98 }))
 const keeperHolder = new THREE.Group(); scene.add(keeperHolder)
 keeperHolder.add(K.root); K.root.position.y = -K.hipH // holder pivots at the pelvis
 const K_BASE = V(0, K.hipH, 0.35)
 const K_FEET = K.hipH, K_HANDS = 1.2 // pelvis→feet / pelvis→fingertips with arms overhead
 
-/* ---------- medics + stretcher (for the ending) ---------- */
+/* ---------- medics (for the ending; how they move and their stretcher: medics.js) ---------- */
 const medics = []
 for (let i = 0; i < 2; i++) {
-  const m = makeHuman({ scale: 0.93, cross: true, texFn, colors: { skin: [0xe9b896, 0x9c6a48][i], kit: 0xffffff, kit2: 0xd00000, shorts: 0x1f3b73, socks: 0x1f3b73, boots: 0x111111 } })
-  const h = simpleHead(m, m.mats.skin, [0x6b4423, 0x111111][i])
-  const cap = mesh(new THREE.SphereGeometry(0.122, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2.4), mat(0x1f3b73)); cap.position.set(0, 0.14, 0); h.add(cap)
-  const peak = mesh(new THREE.BoxGeometry(0.16, 0.015, 0.09), mat(0x1f3b73)); peak.position.set(0, 0.17, 0.12); h.add(peak)
+  const skin = [0xe9b896, 0x9c6a48][i]
+  const m = makeHuman({ scale: 0.9, cross: true, texFn, headY: 0.18, headR: 0.17, colors: { skin, kit: 0xf4f6fa, kit2: 0xd00000, shorts: 0x1f3b73, socks: 0x1f3b73, sockTop: 0x1f3b73, boots: 0x141418 } })
+  m.j.head.add(toyHead({ skin, hair: [0x6b4423, 0x161210][i], hat: 'cap', size: 0.9 }))
   m.root.visible = false; scene.add(m.root); medics.push(m)
 }
-const stretcher = new THREE.Group()
-{
-  const bed = mesh(new THREE.BoxGeometry(2.0, 0.05, 0.6), mat(0xff6b1a)); stretcher.add(bed)
-  const pillow = mesh(new THREE.BoxGeometry(0.3, 0.06, 0.45), mat(0xffffff)); pillow.position.set(0.85, 0.05, 0); stretcher.add(pillow)
-  for (const z of [-0.32, 0.32]) {
-    const pole = mesh(new THREE.CylinderGeometry(0.022, 0.022, 2.9, 8), mat(0xcccccc, { metalness: 0.6, roughness: 0.3 })); pole.rotation.z = Math.PI / 2; pole.position.z = z; stretcher.add(pole)
-  }
-}
-stretcher.visible = false; scene.add(stretcher)
-const HANDLES = [V(-1.38, 0, -0.32), V(-1.38, 0, 0.32), V(1.38, 0, -0.32), V(1.38, 0, 0.32)]
 
-/* ---------- poses ---------- */
-const POSE = {
-  idle: (t) => ({
-    spine: [0.04 + Math.sin(t * 2) * 0.015, 0, 0], chest: [-0.02, 0, 0], neck: [-0.04, 0, 0],
-    lSh: [0.05, 0, 0.14], rSh: [0.05, 0, -0.14], lEl: [-0.25, 0, 0], rEl: [-0.25, 0, 0], lWr: [0, 0, -0.1], rWr: [0, 0, 0.1],
-    lHip: [0, 0, 0.07], rHip: [0, 0, -0.07], lKnee: [0.06, 0, 0], rKnee: [0.06, 0, 0], hips: [0, Math.sin(t * 0.7) * 0.05, 0],
-  }),
-  run: (ph, amp = 1, lean = 0.16) => {
-    const s = Math.sin(ph), c = Math.cos(ph)
-    const kL = 0.25 + 1.35 * Math.pow(Math.max(0, c), 1.4), kR = 0.25 + 1.35 * Math.pow(Math.max(0, -c), 1.4)
-    const hL = -0.8 * s * amp, hR = 0.8 * s * amp
-    return {
-      hips: [0, 0.16 * s * amp, 0], spine: [lean, -0.08 * s * amp, 0], chest: [0.02, -0.14 * s * amp, 0], neck: [-lean * 0.8, 0.18 * s * amp, 0],
-      lHip: [hL, 0, 0.03], rHip: [hR, 0, -0.03], lKnee: [kL * amp, 0, 0], rKnee: [kR * amp, 0, 0],
-      lAnk: [-(hL + kL * amp) * 0.8 + 0.35 * Math.max(0, -c) * amp, 0, 0], rAnk: [-(hR + kR * amp) * 0.8 + 0.35 * Math.max(0, c) * amp, 0, 0],
-      lSh: [0.7 * s * amp, 0, 0.12], rSh: [-0.7 * s * amp, 0, -0.12], lEl: [-1.45, 0, 0], rEl: [-1.45, 0, 0],
-    }
-  },
-  // k: 0 → 1 = wind-up, strike, follow-through (right foot)
-  kick: (k) => {
-    const w = easeOut(seg(k, 0, 0.45)), st = seg(k, 0.45, 0.72), f = seg(k, 0.72, 1)
-    const rHip = k < 0.45 ? lerp(-0.1, 0.8, w) : k < 0.72 ? lerp(0.8, -1.2, easeIn(st) * 0.4 + st * 0.6) : lerp(-1.2, -1.45, f)
-    const rKnee = k < 0.45 ? lerp(0.4, 2.0, w) : k < 0.72 ? lerp(2.0, 0.08, easeOut(st)) : 0.12
-    return {
-      hips: [0, lerp(-0.35, 0.35, st), 0], spine: [lerp(0.18, 0.02, st) - 0.12 * f, lerp(-0.2, 0.25, st), 0], chest: [0, lerp(-0.15, 0.2, st), 0], neck: [0.3, 0, 0],
-      lHip: [-0.3, 0, 0.1], lKnee: [0.5, 0, 0],
-      rHip: [rHip, 0, -0.06], rKnee: [rKnee, 0, 0], rAnk: [0.8, 0, 0],
-      lSh: [-0.3, 0, lerp(0.4, 1.35, w)], lEl: [-0.5, 0, 0], rSh: [lerp(0.2, 0.75, st), 0, -0.5], rEl: [-0.6, 0, 0],
-    }
-  },
-  slide: (t) => ({
-    spine: [-0.38, 0, 0], chest: [-0.15, 0, 0], neck: [-0.4, Math.sin(t * 3) * 0.2, 0],
-    lHip: [0, 0, 0.14], rHip: [0, 0, -0.14], lKnee: [1.62, 0, 0], rKnee: [1.62, 0, 0], lAnk: [0.95, 0, 0], rAnk: [0.95, 0, 0],
-    lSh: [-0.35, 0, 2.25 + Math.sin(t * 10) * 0.12], rSh: [-0.35, 0, -2.25 - Math.sin(t * 10) * 0.12], lEl: [-0.6, 0, 0], rEl: [-0.6, 0, 0],
-  }),
-  // keeper
-  ready: (t) => ({
-    spine: [0.38, 0, 0], chest: [0.1, 0, 0], neck: [-0.45, 0, 0],
-    lHip: [-0.6, 0, 0.3], rHip: [-0.6, 0, -0.3], lKnee: [0.95, 0, 0], rKnee: [0.95, 0, 0],
-    lSh: [-0.75, 0, 0.55 + Math.sin(t * 4.6) * 0.06], rSh: [-0.75, 0, -0.55 - Math.sin(t * 4.6) * 0.06], lEl: [-0.7, 0, 0], rEl: [-0.7, 0, 0], lWr: [-0.3, 0, 0], rWr: [-0.3, 0, 0],
-  }),
-  dive: (side) => ({
-    spine: [0.05, 0, side * 0.15], chest: [0, 0, side * 0.1], neck: [0, 0, side * 0.2],
-    lSh: [-0.1, 0, 2.95], rSh: [-0.1, 0, -2.95], lEl: [-0.15, 0, 0], rEl: [-0.15, 0, 0],
-    lHip: [side > 0 ? -0.1 : -0.5, 0, 0.12], lKnee: [side > 0 ? 0.15 : 0.9, 0, 0], rHip: [side > 0 ? -0.5 : -0.1, 0, -0.12], rKnee: [side > 0 ? 0.9 : 0.15, 0, 0],
-    lAnk: [0.6, 0, 0], rAnk: [0.6, 0, 0],
-  }),
-  cheer: (t) => ({
-    spine: [-0.1, 0, 0], neck: [-0.3, 0, 0], lHip: [-0.2, 0, 0.08], rHip: [-0.2, 0, -0.08], lKnee: [0.4, 0, 0], rKnee: [0.4, 0, 0],
-    lSh: [-0.2, 0, 2.5 + Math.sin(t * 16) * 0.25], rSh: [-0.2, 0, -2.5 - Math.sin(t * 16) * 0.25], lEl: [-1.3, 0, 0], rEl: [-1.3, 0, 0],
-  }),
-}
 // hands on the head (despair / shock), done with IK so the hands really land on the head
 const _ik1 = V(), _ik2 = V(), _side = V(), _fwd = V(), _up = V()
 function handsOnHead (R, headTop = 0.22, spread = 0.1) {
@@ -446,9 +156,6 @@ function handsOnHead (R, headTop = 0.22, spread = 0.1) {
     const pole = _ik2.clone().addScaledVector(_side, sd * 0.9).addScaledVector(_fwd, 0.15).addScaledVector(_up, -0.25)
     R.ik(sd > 0 ? 'lArm' : 'rArm', tgt, pole)
   }
-}
-function placeRoot (R, pos, rotY, rotX = 0) {
-  R.root.position.copy(pos); R.root.rotation.y = rotY; R.root.rotation.x = rotX
 }
 
 /* ======================================================================
@@ -560,12 +267,14 @@ const S = {
   cam: { pos: V(), look: V(), k: 3 },
 }
 const ballS = { pos: SPOT.clone(), vel: V(), mode: 'rest', t: 0, prev: null }
-const keeper = { pos: K_BASE.clone(), roll: 0, dive: null, mood: 'ready' }
+const keeper = { pos: K_BASE.clone(), roll: 0, mood: 'ready' }
+const keeperMotion = createKeeper({ R: K, holder: keeperHolder, state: keeper, base: K_BASE, halfW: HALF_W, onThud: () => { S.shake = Math.max(S.shake, 0.12) } })
 const player = { pos: V(), rotY: 0, pose: 'idle', t: 0 }
+const strikerMotion = createStriker({ R: P, ball: SPOT })
 
 const AIM_CAM = { pos: V(0, 2.35, 16.4), look: V(0, 1.15, 0) }
 const P_IDLE = V(-0.95, 0, 12.35)
-const P_PLANT = V(-0.14, 0, 11.12)
+const P_HOME = V(-0.93, 0, 12.62) // where he waits; the ending starts from P_IDLE
 
 function setState (s) { S.state = s; S.st = 0 }
 function camTo (pos, look, k = 3, cut = false) {
@@ -605,7 +314,6 @@ function startGame () {
   S.score = 0; S.goals = 0
   $('menu').classList.add('hidden'); $('hud').classList.remove('hidden'); $('muteBtn').classList.remove('hidden')
   $('modal').classList.add('hidden'); $('modal').classList.remove('ending')
-  medics.forEach((m) => { m.root.visible = false }); stretcher.visible = false
   cinematic(false); heartbeat(false)
   startRound()
 }
@@ -614,18 +322,21 @@ function startRound () {
   $('modal').classList.add('hidden')
   resetKick()
   setState('intro')
+  camTo(V(-9, 9, -6), V(0, 1, 2), 8, true) // a cut, so nobody sees him jump back to his place
   sfx.whistle()
   banner(roundName(), { cls: 'small white low', sub: S.round === FINAL ? 'ONE ROUND FROM GLORY' : `SCORE ${NEEDED} OF ${KICKS} TO GO THROUGH` })
 }
 function resetKick () {
   ballS.pos.copy(SPOT); ballS.vel.set(0, 0, 0); ballS.mode = 'rest'; ball.rotation.set(0, 0, 0)
-  keeper.pos.copy(K_BASE); keeper.roll = 0; keeper.dive = null; keeper.mood = 'ready'
-  player.pos.copy(P_IDLE); player.rotY = 0.35; player.pose = 'idle'; player.t = 0
-  P.root.rotation.x = 0
+  keeper.mood = 'ready' // he walks back to the middle by himself
+  player.pose = 'idle'
   faceWiggle = 0
   S.outcome = null
   const goals = S.results.filter(Boolean).length, left = KICKS - S.results.length
   S.decisive = goals === NEEDED - 1 ? 'win' : goals + left - 1 < NEEDED ? 'lose' : null
+  const home = S.round === FINAL && S.decisive === 'win' ? P_IDLE : P_HOME
+  medicsMotion.reset(); ending.reset()
+  strikerMotion.reset(home.x, home.z)
   S.tsTarget = 1
   updateHud()
 }
@@ -746,69 +457,50 @@ function shoot (pts) {
   const { hf } = shotCtrl(tx, ty, r.curve)
   S.shot = { tx, ty, hf, curve: r.curve, power, dur: lerp(0.95, 0.48, power) }
   S.hinted = true; $('hint').classList.add('hidden')
-  player.t = 0
   if (S.round === FINAL && S.decisive === 'win') { startTrip(); return }
+  strikerMotion.kick(kickOf(S.shot))
   player.pose = 'runup'
   setState('runup')
   if (S.decisive) { S.tsTarget = 0.45; sfx.whoosh(); heartbeat(true, 520) }
 }
 
-function launch () {
-  const sh = S.shot
-  ballS.mode = 'flight'; ballS.t = 0
-  ballS.from = SPOT.clone()
-  ballS.to = V(sh.tx, sh.ty, 0)
-  ballS.ctrl = shotCtrl(sh.tx, sh.ty, sh.curve).ctrl
+const kickOf = (sh) => ({ power: sh.power, curve: sh.curve, hf: sh.hf, aim: shotCtrl(sh.tx, sh.ty, sh.curve).ctrl.sub(SPOT) })
+function startTrip () { Object.assign(trip, { t: 0, medicsIn: false, ended: false }); medicsMotion.reset(); ending.start(kickOf(S.shot || { tx: 1.5, ty: 1.2, hf: 0.5, curve: 0, power: 0.6 })) }
+// late = seconds since the strike, seen from the start of this frame (≤ 0). The keeper's clock is already exact, so he needs no nudge
+function launch (late) {
+  ballS.mode = 'flight'; ballS.t = late / S.shot.dur
   sfx.kick()
-  keeperDecide()
-  player.pose = 'follow'; player.t = 0
+  player.pose = 'follow'
   setState('flight')
   if (S.decisive) S.tsTarget = 0.28
 }
 
-function keeperDecide () {
-  const k = skill(), sh = S.shot
-  let gx, gy
-  // bent shots fool him; soft shots give him time to read it
-  if (Math.random() < (k.read + (1 - sh.power) * 0.25) * (1 - Math.abs(sh.curve) * 1.2)) {
-    gx = sh.tx + rand(-k.err, k.err) + sh.curve * 2
-    gy = sh.ty + rand(-k.err, k.err) * 0.6
-  } else {
-    gx = [-3, -1.6, 0, 1.6, 3][Math.floor(Math.random() * 5)]
-    gy = rand(0.3, 2.1)
-  }
-  gx = clamp(gx, -3.5, 3.5); gy = clamp(gy, 0.15, 2.3)
-  let roll = -clamp(gx / HALF_W, -1, 1) * 1.35
-  if (Math.abs(gx) < 0.7) roll *= 0.3
-  const up = V(-Math.sin(roll), Math.cos(roll), 0)
-  const c = V(gx, gy, K_BASE.z).sub(up.clone().multiplyScalar(0.9))
-  c.y = Math.max(c.y, 0.32)
-  const d = c.clone().sub(K_BASE); d.z = 0
-  if (d.length() > k.reach) { d.setLength(k.reach); c.copy(K_BASE).add(d) }
-  keeper.dive = { to: c, roll, delay: k.react, dur: k.dive, t: 0, from: null }
-  keeper.mood = 'dive'
+const KICK_T = 0.675 // seconds from the keeper's decision to the strike
+function ballAt (t, out) {
+  const u = 1 - t, { from: a, ctrl: c, to: b } = ballS
+  return out.set(u * u * a.x + 2 * u * t * c.x + t * t * b.x, u * u * a.y + 2 * u * t * c.y + t * t * b.y, u * u * a.z + 2 * u * t * c.z + t * t * b.z)
 }
-function keeperSegment () {
-  const up = V(-Math.sin(keeper.roll), Math.cos(keeper.roll), 0)
-  const feet = keeper.pos.clone().sub(up.clone().multiplyScalar(K_FEET))
-  const hands = keeper.pos.clone().add(up.clone().multiplyScalar(K_HANDS))
-  return [feet, hands]
-}
-function segDist (p, a, b) {
-  const ab = b.clone().sub(a), t = clamp(p.clone().sub(a).dot(ab) / ab.lengthSq(), 0, 1)
-  return p.distanceTo(a.clone().add(ab.multiplyScalar(t)))
+// decided during the run-up, so the keeper's whole movement can lead up to the moment he meets the ball
+function keeperDecide (lead) {
+  const sh = S.shot
+  ballS.from = SPOT.clone(); ballS.to = V(sh.tx, sh.ty, 0); ballS.ctrl = shotCtrl(sh.tx, sh.ty, sh.curve).ctrl
+  const guess = decideSave(skill(), sh, K_BASE, K_FEET, K_HANDS, T + KICK_T, BALL_R, HALF_W)
+  sh.touch = guess.touch
+  sh.saveT = keeperMotion.shoot({ at: ballAt, dur: sh.dur }, verdict() === 'save', guess, lead, verdict())
 }
 
+function verdict () {
+  const { tx: x, ty: y } = S.shot, r = BALL_R
+  if (Math.abs(Math.abs(x) - HALF_W) < r + POST_R && y < GOAL_H + r) return 'post'
+  if (Math.abs(y - GOAL_H) < r + POST_R && Math.abs(x) < HALF_W + r) return 'bar'
+  if (Math.abs(x) > HALF_W - POST_R || y > GOAL_H - POST_R) return 'wide'
+  return S.shot.touch ? 'save' : 'goal'
+}
 function resolveShot () {
-  const { tx: x, ty: y, curve } = S.shot
-  const r = BALL_R
-  const nearPost = Math.abs(Math.abs(x) - HALF_W) < r + POST_R && y < GOAL_H + r
-  const nearBar = Math.abs(y - GOAL_H) < r + POST_R && Math.abs(x) < HALF_W + r
-  if (nearPost || nearBar) return outcome('post', { bar: nearBar && !nearPost })
-  if (Math.abs(x) > HALF_W - POST_R || y > GOAL_H - POST_R) return outcome('wide')
-  const [f, h] = keeperSegment()
-  if (segDist(V(x, y, keeper.pos.z), f, h) < 0.26 + r) return outcome('save')
-  return outcome('goal', { topBins: Math.abs(x) > 2.7 && y > 1.55, banana: Math.abs(curve) > 0.15 })
+  const { tx: x, ty: y, curve } = S.shot, v = verdict()
+  if (v === 'goal') return outcome('goal', { topBins: Math.abs(x) > 2.7 && y > 1.55, banana: Math.abs(curve) > 0.15 })
+  if (v === 'bar') return outcome('post', { bar: true })
+  outcome(v)
 }
 
 function outcome (type, extra = {}) {
@@ -830,10 +522,12 @@ function outcome (type, extra = {}) {
     S.excite = 3; S.shake = 0.5
     sfx.net(); sfx.roar(); flash()
     keeper.mood = 'beaten'
-    player.pose = 'celebrate'; player.t = 0
+    player.pose = 'celebrate'
+    strikerMotion.celebrate({ big: S.decisive || extra.topBins, early: S.kick < 2 })
   } else {
     S.results[S.kick] = false
-    player.pose = 'sad'; player.t = 0
+    player.pose = 'sad'
+    strikerMotion.despair(type)
     if (type === 'save') {
       const side = Math.sign(sh.tx - keeper.pos.x) || 1
       ballS.vel.set(side * rand(2, 4), rand(1, 4), rand(4, 7))
@@ -865,6 +559,7 @@ function afterKick () {
   if (goals + left < NEEDED) return gameOver()
   resetKick()
   setState('setup')
+  camTo(AIM_CAM.pos, AIM_CAM.look, 4, true) // cut: he is back on his mark
 }
 function roundWon () {
   S.decisive = null
@@ -899,290 +594,54 @@ function showModal (title, html, btn, fn, faceRot = 6, delay = 600) {
 /* ======================================================================
    THE MOMENT — the winning kick of the Final: he trips over the ball
    ====================================================================== */
-// times on the trip's own clock (the run-up and the fall run in slow motion)
-const TRIP = { stomp: 2.3, fall: 3.15, freeze: 3.7, face: 4.0, medics: 6.8, arrive: 9.2, lift: 9.7, leave: 10.6, end: 13.8 }
 const trip = { t: 0 }
-function startTrip () {
-  setState('trip')
-  Object.assign(trip, { t: 0, cracked: false, medicsIn: false, ended: false, facecut: false, faceCamDone: false, troms: false, liftFrom: null })
-  player.pose = 'trip'
-  heartbeat(true, 480)
-  sfx.whoosh()
-  cinematic(true)
-  hideBanner()
-}
-const BROKEN_LEG = { lHip: [-0.75, 0, 0.25], lKnee: [0.55, 0.5, 0.85], lAnk: [0.4, 0, 0.6] } // shin sticking out sideways
-function updateTrip (dt) {
-  const t = trip.t
-  const R = P
-  let pose, mode = 'clamp', ik = null, faceCam = false
-  if (t < TRIP.stomp) {
-    // slow-motion run-up, tracked side-on and low
-    const runP = seg(t, 0, TRIP.stomp)
-    player.pos.lerpVectors(P_IDLE, V(-0.08, 0, 11.72), easeInOut(runP))
-    player.rotY = lerp(0.35, Math.PI, Math.min(1, runP * 3))
-    pose = POSE.run(t * 4.2, 1, 0.2); mode = 'plant'
-    camTo(V(player.pos.x + 3.6, 1.3, player.pos.z - 0.4), V(player.pos.x, 1.3, player.pos.z), 4)
-  } else if (!trip.cracked) {
-    // the stomp: puts his foot ON the ball, ball squirts away, he pitches forward
-    const p = seg(t, TRIP.stomp, TRIP.fall)
-    player.rotY = Math.PI
-    const fall = easeIn(seg(p, 0.25, 1))
-    pose = {
-      broken: true,
-      spine: [0.2, 0, 0.1 * Math.sin(t * 9)], neck: [-0.5 * fall, 0, 0],
-      rHip: [lerp(-0.5, -1.0, p), 0, -0.1], rKnee: [lerp(0.5, 0.2, p), 0, 0], rAnk: [0.5, 0, 0],
-      lHip: [lerp(0.1, 0.5, p), 0, 0.1], lKnee: [lerp(0.1, -0.95, easeIn(p)), 0, 0.3 * p], // the planted knee bends the wrong way
-      lSh: [Math.sin(t * 20) * 0.7, 0, lerp(0.3, 2.6, p)], rSh: [Math.cos(t * 20) * 0.7, 0, lerp(-0.3, -2.3, p)], lEl: [-0.6, 0, 0], rEl: [-0.4, 0, 0],
-    }
-    R.root.rotation.x = fall * 1.42
-    player.pos.z = 11.72 - fall * 0.3
-    if (p < 0.3) ik = () => R.ik('rLeg', ball.position.clone().add(V(0, 0.16, 0)), R.root.position.clone().add(V(0, 0.5, -2))) // foot lands on top of the ball
-    camTo(V(4.4, 1.5, 10.4), V(-0.1, 0.5, 10.6), 2.5)
-    if (ballS.mode === 'rest' && p > 0.3) {
-      ballS.mode = 'phys'; ballS.vel.set(1.0, 0.7, 1.6)
-      tone('sine', 140, 60, 0.4, 0.003, 0.1)
-    }
-    if (p >= 1) {
-      trip.cracked = true
-      sfx.crack(); flash(); S.shake = 1.2
-      banner('CRACK!', { cls: 'crack' })
-      heartbeat(false)
-      cinematic(true, true)
-      setTimeout(() => sfx.gasp(), 250)
-    }
-  } else if (t < TRIP.face) {
-    // freeze frame: keep the last pose
-    pose = null
-  } else if (t < TRIP.medics) {
-    // close-up of the agony: on his back, clutching the broken leg
-    const p = seg(t, TRIP.face, TRIP.medics)
-    if (!trip.facecut) {
-      trip.facecut = true
-      player.pos.set(-0.05, 0, 9.2); player.rotY = Math.PI
-      banner('ARRGH!', { cls: 'small white low', sub: 'THAT DOES NOT LOOK GOOD' })
-    }
-    faceCam = true
-    R.root.rotation.x = -1.42
-    pose = {
-      broken: true, ...BROKEN_LEG,
-      spine: [0.25 + Math.sin(t * 6) * 0.08, Math.sin(t * 4) * 0.15, 0], chest: [0.15, 0, 0], neck: [0.2, Math.sin(t * 5) * 0.45, 0],
-      rHip: [-0.3 + Math.sin(t * 7) * 0.25, 0, -0.1], rKnee: [0.6 + Math.sin(t * 7) * 0.3, 0, 0],
-      lSh: [-1, 0, 0.5], rSh: [-1, 0, -0.5],
-    }
-    faceWiggle = Math.sin(t * 22) * 0.22 * (1 - p * 0.5)
-    ik = () => {
-      // both hands grab the broken knee
-      const knee = R.j.lKnee.getWorldPosition(V())
-      R.j.lSh.getWorldPosition(_ik2)
-      R.ik('lArm', knee.clone().add(V(0.08, 0.06, 0)), _ik2.clone().add(V(0.5, 0.3, 0)))
-      R.j.rSh.getWorldPosition(_ik2)
-      R.ik('rArm', knee.clone().add(V(-0.08, 0.06, 0.05)), _ik2.clone().add(V(-0.5, 0.3, 0)))
-    }
-    if (!trip.troms && t > TRIP.face + 1.0) { trip.troms = true; sfx.trombone() }
-    keeper.mood = 'shock'
-  } else {
-    // medics bring the stretcher on, load him up, carry him off
-    faceWiggle = Math.sin(t * 14) * 0.08
-    if (!trip.medicsIn) {
-      trip.medicsIn = true
-      medics.forEach((m) => { m.root.visible = true }); stretcher.visible = true
-      banner('MEDIC!', { cls: 'small white low' })
-      sfx.applause()
-    }
-    const sz = 10.25
-    const arriveP = easeOut(seg(t, TRIP.medics, TRIP.arrive))
-    const leaveP = easeIn(seg(t, TRIP.leave, TRIP.end))
-    const sx = lerp(14, 1.0, arriveP) + leaveP * 16
-    const walking = t < TRIP.arrive || t > TRIP.leave
-    const carrying = t > TRIP.lift
-    const bedY = carrying ? lerp(0.3, 0.85, easeInOut(seg(t, TRIP.lift, TRIP.lift + 0.6))) : lerp(0.85, 0.3, easeInOut(seg(t, TRIP.arrive - 0.5, TRIP.arrive)))
-    stretcher.position.set(sx, bedY, sz)
-    stretcher.updateMatrixWorld(true)
-    medics.forEach((m, i) => {
-      const end = i ? 1 : -1
-      placeRoot(m, V(sx + end * 1.72, 0, sz), lerp(-Math.PI / 2, Math.PI / 2, easeInOut(seg(t, TRIP.lift, TRIP.lift + 0.6))))
-      const bend = !walking && !carrying ? 0.9 : 0 // crouch to set it down / pick it up
-      m.pose({ ...(walking ? POSE.run(t * 8 + i * Math.PI, 0.45, 0.05) : {}), spine: [0.15 + bend * 0.5, 0, 0], lHip: [-bend, 0, 0.06], rHip: [-bend, 0, -0.06], lKnee: [bend * 1.4, 0, 0], rKnee: [bend * 1.4, 0, 0] })
-      m.ground('plant')
-      // each medic grips the two handles at his end: left hand on the handle to his left
-      const left = V(Math.cos(m.root.rotation.y), 0, -Math.sin(m.root.rotation.y))
-      for (const hz of [0.32, -0.32]) {
-        const tgt = stretcher.localToWorld(V(end * 1.38, 0, hz))
-        const arm = tgt.clone().sub(m.root.position).dot(left) > 0 ? 'lArm' : 'rArm'
-        m.j[arm === 'lArm' ? 'lSh' : 'rSh'].getWorldPosition(_ik2)
-        m.ik(arm, tgt, _ik2.clone().add(V(0, -0.5, 0)).addScaledVector(left, arm === 'lArm' ? 0.4 : -0.4))
-      }
-    })
-    if (t > TRIP.arrive - 0.4) {
-      if (!trip.liftFrom) trip.liftFrom = player.pos.clone()
-      const lp = easeInOut(seg(t, TRIP.arrive - 0.2, TRIP.lift))
-      // lying on his back on the stretcher (feet towards the front), waving weakly
-      const on = stretcher.position.clone().add(V(-0.95, 0.2, 0))
-      player.pos.lerpVectors(trip.liftFrom, on, lp)
-      player.rotY = lerp(Math.PI, -Math.PI / 2, lp)
-      R.root.rotation.x = -Math.PI / 2 + 0.08
-      pose = { broken: true, ...BROKEN_LEG, neck: [0.35, 0, 0], lSh: [0, 0, 0.3], lEl: [-0.3, 0, 0], rSh: [0, 0, -2.5 + Math.sin(t * 6) * 0.4], rEl: [-0.3, 0, 0] }
-      mode = 'clamp' // only pushes up if anything dips below the grass while he's being lifted
-    } else {
-      R.root.rotation.x = -1.42
-      pose = { broken: true, ...BROKEN_LEG, neck: [0.2, Math.sin(t * 3) * 0.3, 0], lSh: [-0.3, 0, 0.6], rSh: [-0.3, 0, -0.6], lEl: [-1.2, 0, 0], rEl: [-1.2, 0, 0] }
-    }
-    camTo(V(sx * 0.75 + 1.5, 2.6, sz + 7.5), V(sx + 1.2, 0.8, sz), 2.5)
-    if (t > TRIP.end && !trip.ended) { trip.ended = true; ending() }
-  }
-  if (pose) {
-    R.root.position.copy(player.pos); R.root.rotation.y = player.rotY
-    R.pose(pose)
-    if (mode === 'none') { R.offset.position.set(0, 0, 0); R.root.updateMatrixWorld(true) } else R.ground(mode)
-    if (ik) ik()
-  }
-  if (faceCam) {
-    // cut in tight above his face, then drift slowly up and away
-    P.j.head.getWorldPosition(_hp)
-    P.j.head.getWorldQuaternion(_q)
-    const faceC = _hp.clone().addScaledVector(V(0, 1, 0).applyQuaternion(_q), 0.3) // centre of the photo face
-    const first = !trip.faceCamDone; trip.faceCamDone = true
-    if (first) camTo(faceC.clone().add(V(0.25, 0.95, -0.55)), faceC, 6, true)
-    else camTo(faceC.clone().add(V(0.5, 1.6, -1.1)), faceC, 0.5)
-  }
-  // the ball dribbles away, nowhere near the goal
-  if (ballS.mode === 'phys') {
-    ballS.vel.y -= 9.8 * dt
-    ballS.pos.addScaledVector(ballS.vel, dt)
-    if (ballS.pos.y < BALL_R) { ballS.pos.y = BALL_R; ballS.vel.y *= -0.3; ballS.vel.x *= 0.97; ballS.vel.z *= 0.97 }
-    ball.rotation.x += ballS.vel.z * dt * 8; ball.rotation.z -= ballS.vel.x * dt * 8
-  }
+const ending = createEnding({
+  P, striker: strikerMotion, face, trip, ballS, ball, scene, camera, camTo, keeper, sfx, tone, noise, heartbeat, crowdTo, banner, hideBanner, cinematic, flash,
+  shake: (v) => { S.shake = Math.max(S.shake, v) }, onStart: () => { setState('trip'); player.pose = 'trip' },
+})
+const medicsMotion = createMedics({ P, medics, scene, face, ankle: ending.ankle, camTo, on: (what) => {
+  if (what === 'enter') { banner('MEDIC!', { cls: 'small white low' }); sfx.applause() }
+  if (what === 'putDown') noise(0.25, 300, 0.004, 0.09, 'lowpass')
+  if (what === 'yelp') { banner('OUCH!', { cls: 'small red low', sub: 'NOT THAT ONE' }); sfx.gasp(); S.shake = Math.max(S.shake, 0.5) }
+  if (what === 'drop') { noise(0.5, 260, 0.004, 0.12, 'lowpass'); S.shake = Math.max(S.shake, 0.35) }
+  if (what === 'off') sfx.applause()
+} })
+// the medics, from TRIP.medics on their own clock; they say when they have hold of him
+function updateMedics (rdt) {
+  if (trip.t < TRIP.medics) return
+  if (!trip.medicsIn) { trip.medicsIn = true; medicsMotion.start() }
+  medicsMotion.update(rdt)
+  if (medicsMotion.done && !trip.ended) { trip.ended = true; theEnd() }
 }
 
-function ending () {
-  cinematic(false)
+function theEnd () {
+  cinematic(false); hideBanner()
   saveBest()
   sfx.jingle()
   crowdTo(0.07, 2)
   $('modal').classList.add('ending')
-  showModal('SO CLOSE…', `One kick from winning <b>THE FINAL</b>…<br>…and then the leg went. 🦵💥<br><br>Goals <b>${S.goals}</b> · Score <b>${S.score}</b><br><br>Get well soon, legend.<br><b>Merry Christmas 🎄</b>`, 'PLAY AGAIN', startGame, -80, 300)
+  showModal('SO CLOSE…', endText(S.goals, S.score), 'PLAY AGAIN', startGame, -80, 300)
 }
 
 /* ======================================================================
    Per-frame updates
    ====================================================================== */
 function updatePlayer (dt) {
-  const R = P
-  player.t += dt
-  const t = player.t
-  if (player.pose === 'trip') return
-  let pose, mode = 'plant', ik = null
+  if (player.pose === 'trip') return // ending.js, then the medics
   faceWiggle = 0
-  if (player.pose === 'idle') {
-    pose = POSE.idle(T)
-    player.rotY = lerp(player.rotY, 0.35 + Math.sin(T * 0.7) * 0.1, Math.min(1, dt * 3))
-  } else if (player.pose === 'runup') {
-    // curved run from the idle spot to the plant spot, then the kick
-    const runT = 0.7, p = clamp(t / runT, 0, 1)
-    const mid = V(-0.85, 0, 12.7)
-    const a = P_IDLE.clone().lerp(mid, p), b = mid.clone().lerp(P_PLANT, p)
-    player.pos.copy(a).lerp(b, p)
-    const heading = Math.atan2(b.x - a.x, b.z - a.z)
-    player.rotY = lerp(player.rotY, p > 0.6 ? Math.PI : heading, Math.min(1, dt * 14))
-    if (p < 0.6) pose = POSE.run(p * 15, 1)
-    else pose = lerpPose(POSE.run(0.6 * 15, 1), POSE.kick(seg(p, 0.6, 1) * 0.8), Math.min(1, seg(p, 0.6, 0.7) * 1))
-    if (S.state === 'runup' && p > 0.8) {
-      // launch when the kicking toe actually reaches the ball (failsafe at the end of the run)
-      R.root.position.copy(player.pos); R.root.rotation.y = player.rotY; R.pose(pose); R.ground('plant')
-      const toe = R.j.rToe.getWorldPosition(V())
-      if (toe.z <= SPOT.z + 0.12 || p >= 1) { S.kickK = seg(p, 0.6, 1) * 0.8; launch() }
-    }
-  } else if (player.pose === 'follow') {
-    pose = POSE.kick(clamp(S.kickK + t * 1.2, S.kickK, 1))
-    if (t > 0.35) pose = lerpPose(pose, POSE.idle(T), seg(t, 0.35, 0.9))
-  } else if (player.pose === 'celebrate') {
-    // sprint a few steps towards the camera, then knee slide with arms wide
-    player.rotY = lerp(player.rotY, 0.15, Math.min(1, dt * 7))
-    const slideStart = 0.45
-    const speed = t < slideStart ? 5.5 : 5.5 * (1 - easeOut(seg(t, slideStart, 1.6)))
-    player.pos.z += speed * dt; player.pos.x += speed * dt * 0.18
-    if (t < slideStart) pose = POSE.run(t * 17, 1, 0.25)
-    else pose = lerpPose(POSE.run(slideStart * 17, 1, 0.25), POSE.slide(t), seg(t, slideStart, slideStart + 0.2))
-    faceWiggle = Math.sin(t * 9) * 0.12
-  } else if (player.pose === 'sad') {
-    player.rotY = lerp(player.rotY, 0.25, Math.min(1, dt * 4))
-    pose = { ...POSE.idle(T), spine: [0.18, 0, 0], neck: [0.25, 0, 0], lKnee: [0.15, 0, 0], rKnee: [0.15, 0, 0], lSh: [-1, 0, 1.3], rSh: [-1, 0, -1.3] }
-    ik = () => handsOnHead(R, 0.4, 0.22) // big caricature head: grab the hair, not the eyes
-    faceWiggle = Math.sin(t * 7) * 0.15 * Math.max(0, 1.2 - t)
-  }
-  placeRoot(R, player.pos, player.rotY, 0)
-  R.pose(pose)
-  R.ground(mode)
-  if (ik) ik()
+  strikerMotion.update(dt, S.state, ballS.pos, camera.position)
+  player.pos.copy(P.root.position); player.rotY = P.root.rotation.y
+  if (S.state !== 'runup') return
+  const left = strikerMotion.toStrike
+  if (!S.shot.told && left <= KICK_T) { S.shot.told = true; keeperDecide(left + dt) } // his clock moves on by dt later in this frame
+  if (left <= 0) launch(-left - dt)
 }
 
+const _look = V()
 function updateKeeper (dt) {
-  const R = K
-  let pose, mode = 'plant', ik = null
-  if (keeper.mood === 'ready') {
-    keeper.pos.x = K_BASE.x + Math.sin(T * 2.3) * 0.5
-    keeper.pos.y = K_BASE.y
-    keeper.roll = 0
-    pose = POSE.ready(T)
-    mode = 'hop'
-  } else if (keeper.mood === 'shock') {
-    const spot = V(0.6, K_BASE.y, 3.4)
-    const far = keeper.pos.distanceTo(spot) > 0.25
-    keeper.pos.lerp(spot, Math.min(1, dt * 0.8)); keeper.pos.y = K_BASE.y
-    keeper.roll = lerp(keeper.roll, 0, Math.min(1, dt * 4))
-    pose = far ? POSE.run(T * 8, 0.5) : POSE.idle(T)
-    ik = () => handsOnHead(R)
-  } else if (keeper.dive) {
-    const d = keeper.dive
-    d.t += dt
-    const side = Math.sign(-d.roll) || 1
-    const upright = Math.abs(d.roll) <= 0.6
-    const celebrating = keeper.mood === 'happy' && S.st > 0.8
-    if (celebrating) {
-      // gets up and celebrates the save
-      keeper.pos.y = lerp(keeper.pos.y, K_BASE.y, Math.min(1, dt * 5))
-      keeper.roll = lerp(keeper.roll, 0, Math.min(1, dt * 5))
-      pose = POSE.cheer(T)
-      mode = 'jump'
-    } else if (d.t >= d.delay) {
-      if (!d.from) d.from = { pos: keeper.pos.clone(), roll: keeper.roll }
-      const p = clamp((d.t - d.delay) / d.dur, 0, 1), e = easeOut(p)
-      if (p < 1) {
-        keeper.pos.lerpVectors(d.from.pos, d.to, e)
-        keeper.pos.y += Math.sin(p * Math.PI) * 0.25
-        keeper.roll = lerp(d.from.roll, d.roll, e)
-        d.vy = 0
-      } else {
-        // dive finished: gravity always pulls him down; the ground contact below stops him
-        if (!(d.landed && upright)) { d.vy = (d.vy || 0) - 9.8 * dt; keeper.pos.y += d.vy * dt } // upright landings stand via foot planting
-        if (d.landed) d.landT += dt
-        keeper.roll = lerp(keeper.roll, upright ? 0 : Math.sign(d.roll) * 1.57, Math.min(1, dt * (upright ? 6 : 3)))
-      }
-      d.done = p >= 1
-      pose = d.landed && upright ? lerpPose(POSE.dive(side), POSE.ready(T), Math.min(1, d.landT * 4)) : lerpPose(POSE.ready(T), POSE.dive(side), Math.min(1, p * 3))
-      mode = d.landed && upright ? 'plant' : 'clamp'
-    } else { pose = POSE.ready(T); mode = 'hop' }
-  } else pose = POSE.ready(T)
-
-  keeperHolder.position.copy(keeper.pos)
-  keeperHolder.rotation.z = keeper.roll
-  keeperHolder.updateMatrixWorld(true)
-  R.root.rotation.y = 0
-  R.pose(pose)
-  if (mode === 'clamp') {
-    // never let any part of him go under the grass
-    R.offset.position.set(0, 0, 0)
-    const min = R.lowest()
-    if (min < 0) {
-      keeper.pos.y -= min; keeperHolder.position.y -= min; keeperHolder.updateMatrixWorld(true)
-      const d = keeper.dive
-      if (d && d.done) { d.vy = 0; if (!d.landed) { d.landed = true; d.landT = 0; S.shake = Math.max(S.shake, 0.12) } } // thud
-    }
-  } else if (mode === 'hop') R.ground('plant', Math.abs(Math.sin(T * 4.6)) * 0.05)
-  else if (mode === 'jump') R.ground('plant', Math.abs(Math.sin(T * 8)) * 0.3)
-  else R.ground('plant')
-  if (ik) ik()
+  // he watches the ball; in the ending, the man on the ground
+  if (keeper.mood === 'shock') P.j.hips.getWorldPosition(_look); else _look.copy(ballS.pos)
+  keeperMotion.update(dt, keeper.mood, _look)
 }
 
 function updateBall (dt) {
@@ -1190,11 +649,10 @@ function updateBall (dt) {
     const sh = S.shot
     ballS.prev = ballS.pos.clone()
     ballS.t += dt / sh.dur
-    const t = clamp(ballS.t, 0, 1), u = 1 - t
-    const { from: a, ctrl: c, to: b } = ballS
-    ballS.pos.set(u * u * a.x + 2 * u * t * c.x + t * t * b.x, u * u * a.y + 2 * u * t * c.y + t * t * b.y, u * u * a.z + 2 * u * t * c.z + t * t * b.z)
+    const saved = ballS.t >= sh.saveT, t = saved ? sh.saveT : clamp(ballS.t, 0, 1) // a save happens at his hands, just in front of the line
+    ballAt(t, ballS.pos)
     ball.rotation.x -= dt * 30; ball.rotation.y += dt * sh.curve * 60
-    if (ballS.t >= 1) resolveShot()
+    if (saved || ballS.t >= 1) resolveShot()
   } else if (ballS.mode === 'phys') {
     ballS.vel.y -= 9.8 * dt
     ballS.pos.addScaledVector(ballS.vel, dt)
@@ -1234,10 +692,10 @@ function updateCamera (dt) {
     if (S.st > 3.4) { setState('aim'); camTo(AIM_CAM.pos, AIM_CAM.look, 3) }
   } else if (st === 'aim') {
     const push = S.decisive ? Math.min(1, S.st / 6) : 0
-    camTo(AIM_CAM.pos.clone().lerp(V(0, 2.1, 15.2), push), AIM_CAM.look, 1.5)
+    camTo(AIM_CAM.pos.clone().lerp(V(-0.15, 2.2, 15.95), push), AIM_CAM.look, 1.5)
     if (!S.hinted && S.st > 0.6) $('hint').classList.remove('hidden')
   } else if (st === 'runup') {
-    camTo(V(0.4, 2.4, 15.4), V(0, 0.8, 2), 3)
+    camTo(V(-0.25, 2.4, 16), V(-0.15, 0.8, 2), 3)
   } else if (st === 'flight') {
     if (S.decisive) {
       // slow-mo chase cam: behind the ball on the line to where it's going, so ball and goal both stay in frame
@@ -1245,28 +703,28 @@ function updateCamera (dt) {
       const back = ballS.pos.clone().sub(tgt).setY(0).normalize()
       const cam = ballS.pos.clone().addScaledVector(back, 2.6).add(V(0.35, 0.55, 0))
       cam.z = Math.min(cam.z, Math.max(ballS.pos.z + 1.4, 12.6)) // never behind the shooter's body
-      if (cam.z > 11.6 && Math.abs(cam.x - player.pos.x) < 0.6) cam.x = player.pos.x + 0.7
+      cam.x = Math.max(cam.x, player.pos.x + 0.95 * clamp(2.2 - Math.abs(cam.z - player.pos.z), 0, 1)) // passes him on his right
       camTo(cam, ballS.pos.clone().lerp(tgt, 0.35), 12)
     }
     else camTo(V(0.3, 2.3, 15.2), ballS.pos.clone().lerp(V(0, 1.1, 0), 0.6), 3)
   } else if (st === 'after') {
     const cutAt = S.outcome === 'goal' ? 0.45 : 0.7
     if (S.st > cutAt) {
-      P.j.head.getWorldPosition(_hp)
       const first = !S.camCut; S.camCut = true
-      if (S.outcome === 'goal') camTo(V(_hp.x + 0.9, _hp.y - 0.35, _hp.z + 3.2), V(_hp.x, _hp.y - 0.45, _hp.z), 4, first)
-      else camTo(V(_hp.x + 0.4, _hp.y + 0.05, _hp.z + 2.4), V(_hp.x, _hp.y - 0.25, _hp.z), 3, first)
+      if (strikerMotion.shot(_ik1, _ik2)) camTo(_ik1, _ik2, 30, first)
     } else {
       S.camCut = false
-      camTo(V(1.8, 2.7, 14.6), ballS.pos.clone().lerp(V(0, 1, 0), 0.5), 3)
+      camTo(V(0.7, 2.5, 15), ballS.pos.clone().lerp(V(-0.1, 1, 0), 0.7), 3)
     }
-    if (S.st > (S.outcome === 'goal' ? 3.0 : 2.6)) afterKick()
+    if (S.st > (S.outcome === 'goal' ? 3.8 : 2.6)) afterKick()
   }
 }
 
 let last = performance.now()
 function frame (now) {
   requestAnimationFrame(frame)
+  if (window.__pl.hold) { last = now; return }
+  watchSpeed(now - last)
   const rdt = Math.min(0.05, (now - last) / 1000); last = now
   try { step(rdt) } catch (err) { console.error(err) }
 }
@@ -1274,33 +732,23 @@ function step (rdt) {
   S.ts += (S.tsTarget - S.ts) * Math.min(1, rdt * 8)
   let dt = rdt * S.ts
   if (S.state === 'trip') {
-    // the trip has its own clock: slow-mo run-up and fall, a hard freeze on the CRACK, then real time
-    const t = trip.t
-    const scale = t < TRIP.fall && !trip.cracked ? 0.5 : t < TRIP.freeze ? 0.03 : 1
-    dt = rdt * scale
-    trip.t += t < TRIP.fall && !trip.cracked ? dt : rdt
+    dt = ending.tick(rdt) // its own clock and slow motion; trip.t counts real seconds
   }
   T += dt
   S.st += S.state === 'trip' ? rdt : dt
 
-  if (S.state === 'trip') updateTrip(dt)
+  if (player.pose === 'trip') { if (!medicsMotion.holdsPatient) ending.update(dt); updateMedics(rdt) }
   updatePlayer(dt)
   updateKeeper(dt)
   if (S.state !== 'trip') updateBall(dt)
   ball.position.copy(ballS.pos)
-  ballShadow.position.set(ballS.pos.x, 0.008, ballS.pos.z)
-  const bh = ballS.pos.y - BALL_R
-  ballShadow.material.opacity = 0.35 * clamp(1 - bh / 3, 0.15, 1)
-  ballShadow.scale.setScalar(1 + bh * 0.4)
+  stadium.contacts([P, K, ...medics], ball.position, BALL_R)
   updateNet(dt)
-  updateSnow(rdt)
   updateCamera(dt)
 
 
   S.excite = Math.max(0, S.excite - rdt)
-  const jump = S.excite > 0 && Math.floor(T * 9) % 2
-  for (const m of crowdMats) { const want = jump ? m.userData.b : m.userData.a; if (m.map !== want) { m.map = want; m.needsUpdate = true } }
-  adTex.offset.x = (adTex.offset.x + rdt * 0.03) % 1
+  stadium.update(T, rdt, S.excite > 0)
 
   const k = 1 - Math.exp(-S.cam.k * rdt)
   camera.position.lerp(S.cam.pos, k)
@@ -1312,7 +760,8 @@ function step (rdt) {
     camera.position.x += rand(-s, s); camera.position.y += rand(-s, s)
   }
   camera.updateMatrixWorld()
-  updateHeadBillboard()
+  face.update(dt)
+  legendHead.rotation.z = faceWiggle * 0.8
   updateAimPreview()
   renderer.render(scene, camera)
   drawSwipe()
@@ -1355,4 +804,4 @@ camera.position.set(12, 5, 14); camLook.set(0, 1, 4)
 requestAnimationFrame(frame)
 
 // test hooks
-window.__pl = { aimRing, aimPath, getSwipe: () => swipe, readSwipe, S, shoot, startGame, ballS, keeper, player, trip, TRIP, P, K, POSE, medics, stretcher, camera }
+window.__pl = { aimRing, aimPath, getSwipe: () => swipe, readSwipe, S, shoot, startGame, ballS, keeper, player, trip, TRIP, P, K, medics, camera, scene, renderer, THREE, camTo, legendHead, keeperMotion, strikerMotion, face, ending, medicsMotion, step, startTrip, setState, resetKick, beginAim, quality, FINAL, stadium, setSharp }

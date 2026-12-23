@@ -1,5 +1,5 @@
 /*
-  rig.js — articulated low-poly humans for Penalty Legend.
+  rig.js — the articulated skeleton of the figures (body.js puts the smooth body on it) for Penalty Legend.
 
   Skeleton (faces +z, the character's left is +x):
     root ─ offset ─ hips ─ spine ─ chest ─ neck ─ head
@@ -15,6 +15,7 @@
     shoulder (left) z > 0 raises the arm out to the side (right side uses z < 0)
 */
 import * as THREE from './lib/three.module.js'
+import { dressHuman } from './body.js'
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
@@ -29,14 +30,11 @@ const LIMITS = {
   neck: { x: [-0.6, 0.7] }, head: { x: [-0.6, 0.6] },
 }
 
-function lathe (profile, segs = 18) {
-  return new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), segs)
-}
-
 /**
  * makeHuman(o)
  *  o.scale       overall size (1 = 1.85 m-ish body)
- *  o.legs        extra leg length factor (tall players)
+ *  o.legs, o.arms, o.neck, o.shoulders   length factors
+ *  o.build       thickness factors, see body.js
  *  o.colors      { skin, kit, kit2, shorts, socks, boots, gloves? }
  *  o.number      shirt number (string) or null
  *  o.cross       medic cross on the shirt
@@ -44,129 +42,60 @@ function lathe (profile, segs = 18) {
  */
 export function makeHuman (o) {
   const s = o.scale || 1, L = o.legs || 1
-  const c = o.colors
-  const M = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0, ...extra })
-  const skin = M(c.skin, { roughness: 0.55 }), kit = M(c.kit), shorts = M(c.shorts), socks = M(c.socks), boots = M(c.boots, { roughness: 0.35 })
-  const trim = M(c.kit2 ?? 0xffffff)
-  const gloves = c.gloves ? M(c.gloves, { roughness: 0.5 }) : null
-
-  const R = { o, j: {}, meshes: [], contacts: [], mats: { skin, kit } }
-  const add = (parent, m, cast = true) => { m.castShadow = cast; m.receiveShadow = true; parent.add(m); R.meshes.push(m); return m }
+  const R = { o, j: {}, meshes: [], contacts: [] }
   const joint = (name, parent, x, y, z) => { const g = new THREE.Group(); g.name = name; g.position.set(x, y, z); parent.add(g); R.j[name] = g; return g }
-  // a tapered limb hanging down (-y) from `parent`, with a ball at the top to hide the joint gap
-  const limb = (parent, len, r1, r2, m, from = 0, to = 1) => {
-    const h = len * (to - from)
-    const geo = new THREE.CylinderGeometry(r1 + (r2 - r1) * from, r1 + (r2 - r1) * to, h, 12)
-    const me = add(parent, new THREE.Mesh(geo, m)); me.position.y = -len * from - h / 2
-    return me
-  }
-  const ball = (parent, r, m, y = 0) => { const b = add(parent, new THREE.Mesh(new THREE.SphereGeometry(r, 14, 10), m)); b.position.y = y; return b }
 
   // ---- dimensions (metres) ----
   const thigh = 0.47 * s * L, shin = 0.45 * s * L, ankleH = 0.08 * s
   const hipH = thigh + shin + ankleH
-  const pelvisW = 0.095 * s
-  const spineLen = 0.2 * s, chestLen = 0.3 * s, neckLen = 0.09 * s
+  const pelvisW = 0.078 * s
+  const spineLen = 0.2 * s, chestLen = 0.3 * s, neckLen = 0.09 * s * (o.neck || 1)
   const upper = 0.31 * s * (o.arms || 1), fore = 0.28 * s * (o.arms || 1)
   R.dims = { thigh, shin, ankleH, hipH, upper, fore, spineLen, chestLen, neckLen, s }
 
   const root = R.root = new THREE.Group(); root.rotation.order = 'YXZ'
   const offset = R.offset = new THREE.Group(); root.add(offset)
   const hips = joint('hips', offset, 0, hipH, 0)
-
-  // ---- pelvis / shorts ----
-  const pel = add(hips, new THREE.Mesh(lathe([[0.001, -0.13], [0.12, -0.12], [0.155, -0.06], [0.16, 0.02], [0.15, 0.08], [0.001, 0.09]].map(([r, y]) => [r * s, y * s])), shorts))
-  pel.scale.z = 0.72
-
-  // ---- legs ----
   for (const side of [1, -1]) {
     const p = side > 0 ? 'l' : 'r'
     const hip = joint(p + 'Hip', hips, side * pelvisW, -0.05 * s, 0)
-    limb(hip, thigh, 0.085 * s, 0.06 * s, skin)
-    limb(hip, thigh, 0.1 * s, 0.085 * s, shorts, 0, 0.42) // shorts leg
     const knee = joint(p + 'Knee', hip, 0, -thigh, 0)
-    ball(knee, 0.062 * s, skin)
-    limb(knee, shin, 0.06 * s, 0.042 * s, skin, 0, 0.2)
-    limb(knee, shin, 0.066 * s, 0.047 * s, socks, 0.2, 1.0) // sock
     const ank = joint(p + 'Ank', knee, 0, -shin, 0)
-    ball(ank, 0.048 * s, socks)
-    // boot: heel to ball of foot, then a toe piece
-    const foot = add(ank, new THREE.Mesh(new THREE.CapsuleGeometry(0.05 * s, 0.13 * s, 4, 10), boots))
-    foot.rotation.x = Math.PI / 2; foot.scale.set(0.95, 1, 0.75); foot.position.set(0, -0.045 * s, 0.045 * s)
     const toe = joint(p + 'Toe', ank, 0, -0.055 * s, 0.13 * s)
-    const tp = add(toe, new THREE.Mesh(new THREE.SphereGeometry(0.05 * s, 12, 8), boots)); tp.scale.set(0.95, 0.65, 1.3); tp.position.z = 0.03 * s
-    const stripe = add(ank, new THREE.Mesh(new THREE.BoxGeometry(0.102 * s, 0.018 * s, 0.1 * s), trim)); stripe.position.set(0, -0.03 * s, 0.05 * s)
-    // ground contacts: heel, toe, knee, mid-shin
-    R.contacts.push({ obj: ank, p: V(0, -0.085 * s, -0.03 * s), r: 0.01 })
-    R.contacts.push({ obj: toe, p: V(0, -0.025 * s, 0.07 * s), r: 0.01 })
-    R.contacts.push({ obj: knee, p: V(0, 0, 0), r: 0.065 * s })
+    // ground contacts: heel, toe, knee, mid-shin, mid-thigh
+    R.contacts.push({ obj: ank, p: V(0, -0.085 * s, -0.03 * s), r: 0.004 })
+    R.contacts.push({ obj: toe, p: V(0, -0.03 * s, 0.05 * s), r: 0.004 })
+    R.contacts.push({ obj: knee, p: V(0, 0, 0), r: 0.06 * s })
     R.contacts.push({ obj: knee, p: V(0, -shin * 0.5, 0), r: 0.055 * s })
     R.contacts.push({ obj: hip, p: V(0, -thigh * 0.5, 0), r: 0.08 * s })
   }
-
-  // ---- torso ----
   const spine = joint('spine', hips, 0, 0.05 * s, 0)
-  const abd = add(spine, new THREE.Mesh(lathe([[0.001, -0.02], [0.14, -0.01], [0.135, 0.08], [0.145, 0.16], [0.155, 0.22], [0.001, 0.23]].map(([r, y]) => [r * s, y * s])), kit))
-  abd.scale.z = 0.7
   const chest = joint('chest', spine, 0, spineLen, 0)
-  const rib = add(chest, new THREE.Mesh(lathe([[0.001, -0.02], [0.155, -0.01], [0.175, 0.1], [0.19, 0.2], [0.18, 0.27], [0.12, 0.31], [0.001, 0.315]].map(([r, y]) => [r * s, y * s])), kit))
-  rib.scale.set(1.08, 1, 0.68)
-  const collar = add(chest, new THREE.Mesh(new THREE.TorusGeometry(0.06 * s, 0.014 * s, 6, 16), trim))
-  collar.rotation.x = Math.PI / 2; collar.position.y = 0.3 * s
-  if (o.chestBand) {
-    // a horizontal band across the chest (e.g. white with red edges)
-    const [mid, edge] = o.chestBand
-    const band = (y, h, color, r) => {
-      const m = add(chest, new THREE.Mesh(new THREE.CylinderGeometry(r * s, r * s, h * s, 24, 1, true), new THREE.MeshStandardMaterial({ color, roughness: 0.6, side: THREE.DoubleSide })), false)
-      m.scale.set(1.08, 1, 0.68); m.position.y = y * s
-    }
-    band(0.205, 0.05, mid, 0.193); band(0.172, 0.014, edge, 0.192); band(0.238, 0.014, edge, 0.192)
-  }
-  if (o.number && o.texFn) {
-    const num = (n, size) => o.texFn(128, 128, (g, w, h) => { g.fillStyle = '#fff'; g.font = `900 ${size}px -apple-system, Arial`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(n, w / 2, h / 2 + 6) })
-    const back = add(chest, new THREE.Mesh(new THREE.PlaneGeometry(0.22 * s, 0.22 * s), new THREE.MeshBasicMaterial({ map: num(o.number, 100), transparent: true, toneMapped: false, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })), false)
-    back.position.set(0, 0.15 * s, -0.132 * s); back.rotation.y = Math.PI
-    const front = add(chest, new THREE.Mesh(new THREE.PlaneGeometry(0.1 * s, 0.1 * s), new THREE.MeshBasicMaterial({ map: num(o.number, 100), transparent: true, toneMapped: false, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })), false)
-    front.position.set(0.07 * s, 0.1 * s, 0.13 * s)
-  }
-  if (o.cross && o.texFn) {
-    const tex = o.texFn(64, 64, (g) => { g.fillStyle = '#e00'; g.fillRect(24, 6, 16, 52); g.fillRect(6, 24, 52, 16) })
-    for (const z of [1, -1]) {
-      const cr = add(chest, new THREE.Mesh(new THREE.PlaneGeometry(0.15 * s, 0.15 * s), new THREE.MeshBasicMaterial({ map: tex, transparent: true, polygonOffset: true, polygonOffsetFactor: -2 })), false)
-      cr.position.set(0, 0.17 * s, z * 0.128 * s); if (z < 0) cr.rotation.y = Math.PI
-    }
-  }
-  R.contacts.push({ obj: hips, p: V(0, -0.05 * s, 0), r: 0.13 * s })
-  R.contacts.push({ obj: chest, p: V(0, 0.15 * s, 0), r: 0.14 * s })
-  R.contacts.push({ obj: chest, p: V(0, 0.15 * s, 0.05 * s), r: 0.12 * s })
-  R.contacts.push({ obj: chest, p: V(0, 0.15 * s, -0.05 * s), r: 0.12 * s })
-  R.contacts.push({ obj: spine, p: V(0, 0.1 * s, 0), r: 0.11 * s })
-
-  // ---- neck / head ----
+  R.contacts.push({ obj: hips, p: V(0, -0.05 * s, 0), r: 0.12 * s })
+  for (const z of [0, 0.03, -0.03]) R.contacts.push({ obj: chest, p: V(0, 0.15 * s, z * s), r: 0.1 * s })
+  R.contacts.push({ obj: spine, p: V(0, 0.1 * s, 0), r: 0.095 * s })
   const neck = joint('neck', chest, 0, chestLen, 0)
-  const nk = add(neck, new THREE.Mesh(new THREE.CylinderGeometry(0.05 * s, 0.056 * s, neckLen * 1.3, 12), skin)); nk.position.y = neckLen * 0.5
   const head = joint('head', neck, 0, neckLen, 0)
-  R.contacts.push({ obj: head, p: V(0, 0.13 * s, 0), r: 0.14 * s })
-
-  // ---- arms ----
+  R.contacts.push({ obj: head, p: V(0, (o.headY ?? 0.17), 0), r: o.headR ?? 0.165 })
   for (const side of [1, -1]) {
     const p = side > 0 ? 'l' : 'r'
-    const clav = joint(p + 'Clav', chest, side * 0.06 * s, 0.26 * s, 0)
-    const sh = joint(p + 'Sh', clav, side * 0.13 * s, 0, 0)
-    ball(sh, 0.068 * s, kit)
-    limb(sh, upper, 0.06 * s, 0.047 * s, skin)
-    limb(sh, upper, 0.074 * s, 0.066 * s, kit, 0, 0.45) // sleeve
-    if (o.cuffs) limb(sh, upper, 0.077 * s, 0.069 * s, new THREE.MeshStandardMaterial({ color: o.cuffs, roughness: 0.6 }), 0.4, 0.46) // sleeve cuff
+    const clav = joint(p + 'Clav', chest, side * 0.06 * s, 0.24 * s, 0)
+    const sh = joint(p + 'Sh', clav, side * 0.115 * s * (o.shoulders || 1), 0, 0)
     const el = joint(p + 'El', sh, 0, -upper, 0)
-    ball(el, 0.046 * s, skin)
-    limb(el, fore, 0.046 * s, 0.034 * s, skin)
     const wr = joint(p + 'Wr', el, 0, -fore, 0)
-    const hm = gloves || skin, gs = gloves ? 1.35 : 1
-    const palm = add(wr, new THREE.Mesh(new THREE.SphereGeometry(0.045 * s * gs, 12, 10), hm)); palm.scale.set(0.95, 1.25, 0.6); palm.position.y = -0.05 * s * gs
-    const thumb = add(wr, new THREE.Mesh(new THREE.CapsuleGeometry(0.014 * s * gs, 0.035 * s * gs, 3, 6), hm))
-    thumb.position.set(side * -0.0, -0.035 * s * gs, 0.03 * s * gs); thumb.rotation.x = 0.5
-    R.contacts.push({ obj: wr, p: V(0, -0.06 * s * gs, 0), r: 0.04 * s * gs })
-    R.contacts.push({ obj: el, p: V(0, 0, 0), r: 0.05 * s })
+    R.contacts.push({ obj: wr, p: V(0, -0.06 * s, 0), r: 0.04 * s })
+    R.contacts.push({ obj: el, p: V(0, 0, 0), r: 0.045 * s })
+  }
+  dressHuman(R, o)
+  if (o.number && o.texFn) {
+    const num = (size) => o.texFn(256, 256, (g, w, h) => { g.fillStyle = '#f7f5ef'; g.font = `900 ${size}px "Arial Black", -apple-system, Arial`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(o.number, w / 2, h / 2 + 10) })
+    const map = num(170)
+    R.print(map, Math.PI, 0.035, 0.27 * s, 0.27 * s)
+    R.print(map, 0.5, 0.07, 0.11 * s, 0.11 * s)
+  }
+  if (o.cross && o.texFn) {
+    const map = o.texFn(64, 64, (g) => { g.fillStyle = '#e00'; g.fillRect(24, 6, 16, 52); g.fillRect(6, 24, 52, 16) })
+    for (const a of [0, Math.PI]) R.print(map, a, 0.12, 0.16 * s, 0.16 * s)
   }
 
   // bone lengths for IK
