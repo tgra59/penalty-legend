@@ -6,6 +6,7 @@ import * as THREE from './lib/three.module.js'
 import { buildTurf } from './turf.js'
 import { buildGoal, buildSnow, buildSnowfall } from './goal.js'
 import { buildBackdrop } from './backdrop.js'
+import { TXT } from './textes.js'
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
 
@@ -53,13 +54,18 @@ export function buildStadium ({ scene, world, renderer, canvasTex, goalW, goalH,
   const snowfall = buildSnowfall({ scene })
 
   /* ---------- ad boards (read slightly soft, like the stands behind them) ---------- */
-  const adTex = canvasTex(2048, 96, (g, w, h) => {
+  // one long strip of sponsors (textes.js) for the whole 48 m: every text gets the same width per letter, squeezed to fit
+  const adW = Math.min(8192, renderer.capabilities.maxTextureSize)
+  const adTex = canvasTex(adW, 128, (g, w, h) => {
     const l = g.createLinearGradient(0, 0, 0, h); l.addColorStop(0, '#0f3a98'); l.addColorStop(1, '#07205e'); g.fillStyle = l; g.fillRect(0, 0, w, h)
-    g.font = '900 60px "Arial Black", -apple-system, Arial'; g.textBaseline = 'middle'
-    const items = [['MERRY CHRISTMAS', '#ffffff'], ['★', '#ffd23a'], ['PENALTY LEGEND', '#ffd23a'], ['★', '#ff4b4b'], ['HO HO HO', '#46e884'], ['★', '#ffffff']]
-    const total = items.reduce((s, [t]) => s + g.measureText(t).width, 0), gap = (w - total) / items.length
-    let x = gap / 2; for (const [t, c] of items) { g.fillStyle = c; g.fillText(t, x, h / 2 + 3); x += g.measureText(t).width + gap }
-  }, [3, 1])
+    g.font = '900 78px "Arial Black", -apple-system, Arial'; g.textBaseline = 'middle'
+    // the first text always, seven others at random, in a random order
+    const mix = (list) => list.map((t) => [Math.random(), t]).sort((p, q) => p[0] - q[0]).map((p) => p[1])
+    const drawn = mix([TXT.panneaux[0], ...mix(TXT.panneaux.slice(1)).slice(0, 7)])
+    const colors = ['#ffffff', '#ffd23a', '#46e884'], items = drawn.flatMap((t, i) => [[t, colors[i % 3]], ['★', i % 2 ? '#ffffff' : '#ff4b4b']])
+    const total = items.reduce((s, [t]) => s + g.measureText(t).width, 0), gap = w * 0.0055, k = Math.min(1, (w - gap * items.length) / total), rest = (w - total * k) / items.length
+    let x = rest / 2; for (const [t, c] of items) { g.setTransform(k, 0, 0, 1, x, 0); g.fillStyle = c; g.fillText(t, 0, h / 2 + 4); x += g.measureText(t).width * k + rest }
+  }, [1, 1])
   const adMat = new THREE.MeshLambertMaterial({ map: adTex, emissive: 0xffffff, emissiveMap: adTex, emissiveIntensity: 0.62, color: 0xa8a8a8 })
   adMat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', 'vec4 ad = texture2D(map, vMapUv, 1.1); diffuseColor *= ad;').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= ad.rgb;') }
   add(new THREE.BoxGeometry(48, 0.95, 0.18), adMat, 0, 0.48, -5)
@@ -81,7 +87,7 @@ export function buildStadium ({ scene, world, renderer, canvasTex, goalW, goalH,
     contacts: turf.contacts,
     update (t, dt, excited) {
       backdrop.update(t, dt, excited); snowfall.uniforms.uT.value = (snowfall.uniforms.uT.value + dt) % 1000
-      adTex.offset.x = (adTex.offset.x + dt * 0.02) % 1
+      adTex.offset.x = (adTex.offset.x + dt * 0.008) % 1
     },
   }
 }

@@ -18,4 +18,5 @@ port = int(sys.argv[1]) if len(sys.argv) > 1 else 8770
 directory = sys.argv[2] if len(sys.argv) > 2 else '.'
 handler = functools.partial(NoCacheHandler, directory=directory)
 print(f'Serving {directory} on http://0.0.0.0:{port}', flush=True)
+http.server.ThreadingHTTPServer.request_queue_size = 128  # the page asks for many files at once
 http.server.ThreadingHTTPServer(('0.0.0.0', port), handler).serve_forever()

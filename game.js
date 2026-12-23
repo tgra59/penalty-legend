@@ -6,10 +6,13 @@ import { createStriker } from './striker.js'
 import { createEnding, TRIP, endText } from './ending.js'
 import { createFace } from './face.js'
 import { createMedics } from './medics.js'
+import { createGift } from './gift.js'
 import { buildStadium, setupLook, ballTexture } from './stadium.js'
 import { loadLegendHead, toyHead } from './toyhead.js'
+import { TXT, pick, fillPage, fitText, fitSub } from './textes.js'
 
 const $ = (id) => document.getElementById(id)
+fillPage()
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
 const lerp = (a, b, t) => a + (b - a) * t
 const easeOut = (t) => 1 - Math.pow(1 - t, 3)
@@ -19,7 +22,7 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
 const seg = (t, a, b) => clamp((t - a) / (b - a), 0, 1) // progress of t through [a, b]
 
 const PARAMS = new URLSearchParams(location.search)
-const ROUNDS = ['GROUP STAGE', 'ROUND OF 16', 'QUARTER-FINAL', 'SEMI-FINAL', 'THE FINAL']
+const ROUNDS = TXT.tours
 const FINAL = ROUNDS.length - 1
 const KICKS = 5
 const NEEDED = 3
@@ -30,6 +33,7 @@ const NET_D = 1.8
 /* ======================================================================
    Renderer / scene
    ====================================================================== */
+const texturesReady = new Promise((resolve) => { THREE.DefaultLoadingManager.onLoad = resolve })
 const canvas = $('c')
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
@@ -114,15 +118,15 @@ const texFn = (w, h, draw) => canvasTex(w, h, draw)
 
 /* ---------- the legend: exactly 2 m tall, long and lanky, sculpted head ---------- */
 const LEGEND_H = 2.0
-const P = makeHuman({ scale: 0.86, legs: 1.24, arms: 1.24, neck: 1.25, shoulders: 1.05, build: { limb: 0.98, torso: 0.98, muscle: 0.95, hand: 1.08, boot: 1.08, foot: 1.03 }, folds: 0.0022, neckR: 0.077, neckLean: 0.012, headY: 0.23, headR: 0.17, number: '10', texFn, chestBand: [0xf7f5ef, 0xd8121b], cuffs: 0xd8121b, colors: { skin: 0xeaae8e, kit: 0x1f4aa3, kit2: 0xd8121b, shorts: 0xf4f1ea, socks: 0xd0161f, boots: 0x141418 } })
+const P = makeHuman({ scale: 0.86, legs: 1.24, arms: 1.24, neck: 1.25, shoulders: 1.05, build: { limb: 0.98, torso: 0.98, muscle: 0.95, hand: 1.08, boot: 1.08, foot: 1.03 }, folds: 0.0022, neckR: 0.077, neckLean: 0.012, headY: 0.23, headR: 0.17, kit98: { name: 'LUAP', number: '10' }, colors: { skin: 0xeaae8e, kit: 0x0d5ac8, kit2: 0xd8121b, shorts: 0xf4f1ea, socks: 0xd0161f, boots: 0x141418 } })
 scene.add(P.root)
 const legendHead = new THREE.Group(); P.j.head.add(legendHead)
-loadLegendHead().then((h) => {
+const headReady = loadLegendHead().then((h) => {
   // size the head so that boots to hair is LEGEND_H
   const box = new THREE.Box3().setFromObject(h), neckTop = P.hipH + P.dims.s * 0.55 + P.dims.neckLen
   const k = (LEGEND_H - neckTop) / (box.max.y - 0.062)
   h.scale.setScalar(k); h.position.set(0, -0.062 * k, 0.066 * k); legendHead.add(h)
-}).catch((e) => console.error('head', e))
+})
 const face = createFace(legendHead)
 let faceWiggle = 0
 const _hp = V(), _q = new THREE.Quaternion()
@@ -242,10 +246,9 @@ function banner (text, { sub = '', cls = '', hold = false } = {}) {
   const b = $('banner')
   b.className = ''
   void b.offsetWidth
-  $('bannerText').textContent = text
-  $('bannerSub').textContent = sub
   $('bannerSub').style.display = sub ? '' : 'none'
   b.className = `${cls} ${hold ? 'hold' : 'show'}`
+  fitText($('bannerText'), text); fitSub($('bannerSub'), sub)
 }
 function hideBanner () { $('banner').className = '' }
 function cinematic (on, red = false) {
@@ -285,19 +288,19 @@ function camTo (pos, look, k = 3, cut = false) {
 function skill () {
   const r = S.round
   return {
-    read: [0.2, 0.28, 0.36, 0.44, 0.38][Math.min(r, 4)] + Math.max(0, r - 4) * 0.07,
-    err: Math.max(0.5, 1.2 - r * 0.15), // metres of misread
+    read: [0.25, 0.34, 0.42, 0.5, 0.45][Math.min(r, 4)] + Math.max(0, r - 4) * 0.07,
+    err: Math.max(0.45, 1.12 - r * 0.15), // metres of misread
     reach: Math.min(3.3, 2.2 + r * 0.22), // metres the pelvis can travel
     dive: Math.max(0.24, 0.4 - r * 0.03),
     react: Math.max(0.04, 0.14 - r * 0.02),
   }
 }
-function roundName () { return S.round < ROUNDS.length ? ROUNDS[S.round] : `LEGEND MODE ${S.round - ROUNDS.length + 1}` }
+function roundText () { return ROUNDS[S.round] || TXT.prolongation(S.round - ROUNDS.length + 1) }
 
 function updateHud () {
-  $('roundName').textContent = roundName()
+  $('roundName').textContent = roundText().court
   $('score').textContent = S.score
-  $('tag').textContent = S.decisive === 'win' ? 'MATCH POINT' : S.decisive === 'lose' ? 'MUST SCORE' : ''
+  $('tag').textContent = S.decisive === 'win' ? TXT.balleDeMatchCourt : S.decisive === 'lose' ? TXT.butObligatoireCourt : ''
   const dots = $('dots'); dots.innerHTML = ''
   for (let i = 0; i < KICKS; i++) {
     const d = document.createElement('i')
@@ -315,16 +318,18 @@ function startGame () {
   $('menu').classList.add('hidden'); $('hud').classList.remove('hidden'); $('muteBtn').classList.remove('hidden')
   $('modal').classList.add('hidden'); $('modal').classList.remove('ending')
   cinematic(false); heartbeat(false)
+  if (PARAMS.has('cadeau')) { resetKick(); gift.start(); return }
   startRound()
 }
 function startRound () {
   S.kick = 0; S.results = []
+  if (S.round === FINAL) gift.prepare()
   $('modal').classList.add('hidden')
   resetKick()
   setState('intro')
   camTo(V(-9, 9, -6), V(0, 1, 2), 8, true) // a cut, so nobody sees him jump back to his place
   sfx.whistle()
-  banner(roundName(), { cls: 'small white low', sub: S.round === FINAL ? 'ONE ROUND FROM GLORY' : `SCORE ${NEEDED} OF ${KICKS} TO GO THROUGH` })
+  banner(roundText().nom, { cls: 'small white low', sub: roundText().sous })
 }
 function resetKick () {
   ballS.pos.copy(SPOT); ballS.vel.set(0, 0, 0); ballS.mode = 'rest'; ball.rotation.set(0, 0, 0)
@@ -335,7 +340,7 @@ function resetKick () {
   const goals = S.results.filter(Boolean).length, left = KICKS - S.results.length
   S.decisive = goals === NEEDED - 1 ? 'win' : goals + left - 1 < NEEDED ? 'lose' : null
   const home = S.round === FINAL && S.decisive === 'win' ? P_IDLE : P_HOME
-  medicsMotion.reset(); ending.reset()
+  gift.reset(); medicsMotion.reset(); ending.reset()
   strikerMotion.reset(home.x, home.z)
   S.tsTarget = 1
   updateHud()
@@ -347,10 +352,8 @@ function beginAim () {
     heartbeat(true, 850)
     crowdTo(0.015, 1.2)
     const theMoment = S.round === FINAL && S.decisive === 'win'
-    banner(S.decisive === 'win' ? 'MATCH POINT' : 'MUST SCORE', {
-      cls: S.decisive === 'win' ? 'small low' : 'small red low',
-      sub: theMoment ? 'SCORE THIS TO WIN THE FINAL' : S.decisive === 'win' ? 'SCORE TO GO THROUGH' : 'MISS AND YOU ARE OUT',
-    })
+    const [title, sub] = pick(theMoment ? TXT.balleDeFinale : S.decisive === 'win' ? TXT.balleDeMatch : TXT.butObligatoire)
+    banner(title, { cls: S.decisive === 'win' ? 'small low' : 'small red low', sub })
   } else {
     setState('aim')
     camTo(AIM_CAM.pos, AIM_CAM.look, 3)
@@ -512,11 +515,12 @@ function outcome (type, extra = {}) {
   if (type === 'goal') {
     S.results[S.kick] = true; S.goals++
     let pts = 100; const sub = []
-    if (extra.topBins) { pts += 50; sub.push('TOP BINS +50') }
-    if (extra.banana) { pts += 25; sub.push('BANANA +25') }
-    if (S.decisive) { pts += 50; sub.push('CLUTCH +50') }
+    if (extra.topBins) { pts += 50; sub.push(TXT.bonus.lucarne(50)) }
+    if (extra.banana) { pts += 25; sub.push(TXT.bonus.courbe(25)) }
+    if (S.decisive) { pts += 50; sub.push(TXT.bonus.decisif(50)) }
     S.score += pts
-    banner('GOAL!', { sub: sub.join(' · ') })
+    const [title, joke] = pick(TXT.but)
+    banner(title, { sub: sub.join(' · ') || joke })
     ballS.vel.set(0, -0.5, -9)
     netHit(sh.tx, sh.ty, 1)
     S.excite = 3; S.shake = 0.5
@@ -531,17 +535,20 @@ function outcome (type, extra = {}) {
     if (type === 'save') {
       const side = Math.sign(sh.tx - keeper.pos.x) || 1
       ballS.vel.set(side * rand(2, 4), rand(1, 4), rand(4, 7))
-      banner('SAVED!', { cls: 'red' })
+      const [title, sub] = pick(TXT.arret)
+      banner(title, { cls: 'red', sub })
       keeper.mood = 'happy'
       sfx.save(); S.shake = 0.25
     } else if (type === 'post') {
       ballS.vel.set(Math.sign(sh.tx || 1) * 2.5, sh.ty > 2.2 ? 3.5 : 1, 6)
-      banner(extra.bar ? 'CROSSBAR!' : 'OFF THE POST!', { cls: 'red small' })
+      const [title, sub] = pick(extra.bar ? TXT.barre : TXT.poteau)
+      banner(title, { cls: 'red small', sub })
       sfx.post(); sfx.groan(); S.shake = 0.35
       keeper.mood = 'relief'
     } else {
       ballS.vel.copy(ballS.to).sub(ballS.prev || SPOT).setLength(18)
-      banner(sh.ty > GOAL_H ? 'OVER THE BAR!' : 'WIDE!', { cls: 'red small' })
+      const [title, sub] = pick(sh.ty > GOAL_H ? TXT.dessus : TXT.aCote)
+      banner(title, { cls: 'red small', sub })
       sfx.groan()
       keeper.mood = 'relief'
     }
@@ -569,13 +576,16 @@ function roundWon () {
   sfx.whistle()
   const w = S.results.filter(Boolean).length, l = S.results.length - w
   const next = S.round + 1 === FINAL
-  showModal('THROUGH!', `${roundName()} won <b>${w}–${l}</b>.<br>Score <b>${S.score}</b>${perfect ? '<br>Flawless round <b>+150</b>' : ''}${next ? '<br><br>Next up: <b>THE FINAL</b>.' : ''}`, next ? 'TO THE FINAL' : 'NEXT ROUND', () => { S.round++; startRound() })
+  if (next) setTimeout(gift.prepare, 600) // loads the props of the last scene while he reads
+  const { titre, texte } = pick(TXT.gagne)
+  showModal(titre, [texte, TXT.resultat(w, l, S.score) + (perfect ? `<br>${TXT.sansFaute(150)}` : ''), ...(next ? [TXT.avantFinale] : [])].join('<br><br>'), next ? TXT.versFinale : TXT.suivant, () => { S.round++; startRound() })
 }
 function gameOver () {
   S.decisive = null; updateHud()
   saveBest()
   sfx.whistle()
-  showModal('KNOCKED OUT', `Out in the <b>${roundName()}</b>.<br>Goals <b>${S.goals}</b> · Score <b>${S.score}</b><br>Best <b>${S.best}</b>`, 'PLAY AGAIN', startGame, -14)
+  const { titre, texte } = pick(TXT.perdu)
+  showModal(titre, `${texte}<br><br>${TXT.bilan(roundText().en, S.goals, S.score, S.best)}`, TXT.rejouer, startGame, -14)
 }
 function saveBest () {
   if (S.score > S.best) { S.best = S.score; localStorage.setItem('pl_best', S.best) }
@@ -588,7 +598,7 @@ function showModal (title, html, btn, fn, faceRot = 6, delay = 600) {
   $('modalBtn').textContent = btn
   $('modalBtn').onclick = () => { initAudio(); fn() }
   $('modalFace').style.transform = `rotate(${faceRot}deg)`
-  setTimeout(() => $('modal').classList.remove('hidden'), delay)
+  setTimeout(() => { if (S.state === 'modal') $('modal').classList.remove('hidden') }, delay)
 }
 
 /* ======================================================================
@@ -600,9 +610,9 @@ const ending = createEnding({
   shake: (v) => { S.shake = Math.max(S.shake, v) }, onStart: () => { setState('trip'); player.pose = 'trip' },
 })
 const medicsMotion = createMedics({ P, medics, scene, face, ankle: ending.ankle, camTo, on: (what) => {
-  if (what === 'enter') { banner('MEDIC!', { cls: 'small white low' }); sfx.applause() }
+  if (what === 'enter') { banner(TXT.chute.secours[0], { cls: 'small white low', sub: TXT.chute.secours[1] }); sfx.applause() }
   if (what === 'putDown') noise(0.25, 300, 0.004, 0.09, 'lowpass')
-  if (what === 'yelp') { banner('OUCH!', { cls: 'small red low', sub: 'NOT THAT ONE' }); sfx.gasp(); S.shake = Math.max(S.shake, 0.5) }
+  if (what === 'yelp') { banner(TXT.chute.mauvaisPied[0], { cls: 'small red low', sub: TXT.chute.mauvaisPied[1] }); sfx.gasp(); S.shake = Math.max(S.shake, 0.5) }
   if (what === 'drop') { noise(0.5, 260, 0.004, 0.12, 'lowpass'); S.shake = Math.max(S.shake, 0.35) }
   if (what === 'off') sfx.applause()
 } })
@@ -611,8 +621,13 @@ function updateMedics (rdt) {
   if (trip.t < TRIP.medics) return
   if (!trip.medicsIn) { trip.medicsIn = true; medicsMotion.start() }
   medicsMotion.update(rdt)
-  if (medicsMotion.done && !trip.ended) { trip.ended = true; theEnd() }
+  if (medicsMotion.done && !trip.ended) { trip.ended = true; gift.start() }
 }
+// then the bench, and the real present
+const gift = createGift({
+  P, medics, scene, camera, renderer, face, ankle: ending.ankle, stadium, camTo, canvasTex, sfx, tone, noise, crowdTo, onLeave: theEnd,
+  onStart: () => { medicsMotion.reset(); player.pose = 'trip'; keeper.mood = 'ready'; setState('gift'); cinematic(false); hideBanner(); $('hud').classList.add('hidden') },
+})
 
 function theEnd () {
   cinematic(false); hideBanner()
@@ -620,7 +635,7 @@ function theEnd () {
   sfx.jingle()
   crowdTo(0.07, 2)
   $('modal').classList.add('ending')
-  showModal('SO CLOSE…', endText(S.goals, S.score), 'PLAY AGAIN', startGame, -80, 300)
+  showModal(TXT.fin.titre, endText(S.goals, S.score), TXT.fin.rejouer, startGame, -80, 300)
 }
 
 /* ======================================================================
@@ -737,7 +752,8 @@ function step (rdt) {
   T += dt
   S.st += S.state === 'trip' ? rdt : dt
 
-  if (player.pose === 'trip') { if (!medicsMotion.holdsPatient) ending.update(dt); updateMedics(rdt) }
+  if (player.pose === 'trip' && !gift.here) { if (!medicsMotion.holdsPatient) ending.update(dt); updateMedics(rdt) }
+  gift.update(rdt)
   updatePlayer(dt)
   updateKeeper(dt)
   if (S.state !== 'trip') updateBall(dt)
@@ -803,5 +819,12 @@ resetKick()
 camera.position.set(12, 5, 14); camLook.set(0, 1, 4)
 requestAnimationFrame(frame)
 
+// the loading screen leaves once everything is here and has been drawn a few times (the first pictures are slow to prepare)
+Promise.all([headReady, texturesReady]).then(() => {
+  let n = 0
+  const wait = () => { if (++n < 6) requestAnimationFrame(wait); else window.plReady() }
+  requestAnimationFrame(wait)
+}).catch((e) => { console.error(e); window.plFailed() })
+
 // test hooks
-window.__pl = { aimRing, aimPath, getSwipe: () => swipe, readSwipe, S, shoot, startGame, ballS, keeper, player, trip, TRIP, P, K, medics, camera, scene, renderer, THREE, camTo, legendHead, keeperMotion, strikerMotion, face, ending, medicsMotion, step, startTrip, setState, resetKick, beginAim, quality, FINAL, stadium, setSharp }
+window.__pl = { aimRing, aimPath, getSwipe: () => swipe, readSwipe, S, shoot, startGame, ballS, keeper, player, trip, TRIP, P, K, medics, camera, scene, renderer, THREE, camTo, legendHead, keeperMotion, strikerMotion, face, ending, medicsMotion, gift, step, startTrip, setState, resetKick, beginAim, quality, FINAL, stadium, setSharp }

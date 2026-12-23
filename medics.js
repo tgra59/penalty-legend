@@ -501,3 +501,5 @@ export function createMedics ({ P, medics, scene, face, ankle, camTo, on = () =>
   }
   return api
 }
+
+export { person, track, stand, step, bones } // for gift.js

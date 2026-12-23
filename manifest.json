@@ -1,6 +1,7 @@
 {
-  "name": "Penalty Legend",
-  "short_name": "Penalty Legend",
+  "lang": "fr",
+  "name": "Luapoz et la France de Zidane",
+  "short_name": "Luapoz",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

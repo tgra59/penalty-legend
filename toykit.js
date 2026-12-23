@@ -40,7 +40,7 @@ export function shoulderDist (x, y, z, S, D, t) {
   return smin(smin(chest, trap, 0.05), arm, mix(0.045, 0.075, w) * (1 - 0.7 * w * smooth(-0.02, 0.04, y - S.y)))
 }
 const SHOULDER_GLSL = `
-  attribute vec2 cloth; uniform mat4 shTo, shBack; uniform vec3 shS[2], shD[2]; uniform vec2 shK; varying vec4 vCloth;
+  attribute vec2 cloth; uniform mat4 shTo, shBack; uniform vec3 shS[2], shD[2]; uniform vec2 shK; varying vec4 vCloth; float shUp;
   float shRod(vec3 p, vec3 a, vec3 b, float ra, float rb){ vec3 d = b - a, q = p - a; float h = clamp(dot(q, d) / dot(d, d), 0., 1.); return length(q - d * h) - mix(ra, rb, h); }
   float shMin(float a, float b, float k){ float h = max(k - abs(a - b), 0.) / k; return min(a, b) - h * h * k * .25; }
   vec2 shDist(vec3 p, vec3 S, vec3 D){
@@ -53,7 +53,7 @@ const SHOULDER_GLSL = `
   // moves p (object space) onto the soft surface, turns n with it, returns how deep in the crease it lies
   float shoulder(inout vec3 p, inout vec3 n, float m){
     vec3 q = (shTo * vec4(p, 1.)).xyz / shK.x; float sd = q.x < 0. ? -1. : 1.; q.x *= sd;
-    int i = sd < 0. ? 1 : 0; vec3 S = shS[i], D = shD[i], g = vec3(0.); S.x *= sd; D.x *= sd;
+    int i = sd < 0. ? 1 : 0; vec3 S = shS[i], D = shD[i], g = vec3(0.); S.x *= sd; D.x *= sd; shUp = smoothstep(.1, .75, D.y);
     const vec2 h = vec2(.0025, -.0025); float move = 1.; vec3 q0 = q;
     for (int k = 0; k < 4; k++) {
       float a = shDist(q + h.xyy, S, D).x, b = shDist(q + h.yyx, S, D).x, c = shDist(q + h.yxy, S, D).x, d = shDist(q + h.xxx, S, D).x, v = (a + b + c + d) * .25;
@@ -97,16 +97,76 @@ function wearShoulder (sh, rig) {
       vCloth = vec4(0., 0., 0., cloth.y);
       if (cloth.x > .001) {
         vec3 shN = objectNormal; float crease = shoulder(transformed, shN, cloth.x);
-        vNormal = normalize(normalMatrix * shN); vCloth.x = crease;
+        vNormal = normalize(normalMatrix * shN); vCloth.x = crease; vCloth.y = crease * shUp;
       }`)
 }
+
+/* ---------- the 1998-style shirt ---------- */
+/*
+  Every line on it is worked out per pixel from vKit, the place on the cutting pattern: xyz = where the point lay when the
+  shirt was modelled (seen from the chest joint, in units of the rig scale, sleeves held out), w = 1 torso, 1.4 sleeve, 2 collar (there
+  x = distance from the edge of the flap), 3 neck (see throat() in body.js). So the lines stay on the cloth however he moves, and stay sharp however close.
+  Lettering and badges: one picture, see kitAtlas() in body.js. KIT_AT says which stretch of cloth each part covers.
+*/
+export const KIT_AT = { back: [0.27, 0.36, 0.275], front: [0.25, 400 / 4096, 0.2177], patch: [0.064, 0.064, -0.205, -0.100], size: [1024, 2048], rows: [0, 1376, 1790] }
+const f1 = (x) => x.toFixed(6)
+const KIT_GLSL = `
+  varying vec4 vKit; uniform sampler2D kitMap; uniform vec3 shD[2]; uniform vec3 kitArm; // shoulder joint x, y; length of the sleeve
+  float kitRough, kitCloth, kitGlow = 0.;
+  float kitBand(float x, float a, float b){ float e = fwidth(x) * .6 + 1e-5; return smoothstep(a - e, a + e, x) * (1. - smoothstep(b - e, b + e, x)); }
+  float kitStep(float x, float a){ float e = fwidth(x) * .6 + 1e-5; return smoothstep(a - e, a + e, x); }
+  void kitColor(inout vec3 c){
+    const vec3 white = vec3(.90, .90, .89), red = vec3(.62, .008, .018);
+    vec3 blue = c, p = vKit.xyz; float x = abs(p.x), front = step(0., p.z);
+    // collar: blue edge, a thin white and a red line, then white
+    vec3 k = mix(white, red, kitBand(p.x, .0085, .013)); k = mix(blue, k, kitStep(p.x, .0052));
+    // along the sleeve (t) and up from its middle (h)
+    vec2 q = vec2(x - kitArm.x, p.y - kitArm.y); float t = dot(q, vec2(.479426, -.877583)), h = dot(q, vec2(.877583, .479426)), z = abs(p.z + .002);
+    // two stripes over the shoulder and down the sleeve, each with a red edge at the ridge
+    float tuck = 1. - smoothstep(.25, .6, vCloth.y), top = tuck * max(kitStep(h, 0.), kitStep(p.y, .235));
+    c = mix(c, red, kitBand(z, .0042, .0085) * top); c = mix(c, white, kitBand(z, .0082, .0255) * top);
+    // the raglan line: from the collar in a long curve to the armpit; d = how far outside of it
+    // its end draws back when the arm goes up, because there the cloth stretches
+    float rise = smoothstep(-.93, -.3, p.x < 0. ? shD[1].y : shD[0].y), low1 = .166 + .052 * rise;
+    float rv = max(p.y - .158, 0.) / .132, d = (x - .145 + .103 * rv * rv) / length(vec2(1., 1.56 * rv)), on = kitStep(p.y, low1) * step(.03, x) * tuck * (1. - front * smoothstep(.7, 1., rise)); d /= mix(mix(.3, .05, rise), 1., smoothstep(low1, low1 + .034, p.y));
+    vec4 w = mix(vec4(.0002, .0030, -.0036, .0008), vec4(-.0050, -.0004, -.0010, .0050), front); // red from, to, white from, to
+    c = mix(c, red, kitBand(d, w.x, w.y) * on); c = mix(c, white, kitBand(d, w.z, w.w) * on);
+    // where it is on the flat cloth: x grows towards the sides, where the chest turns away
+    float n = min(x / .172, 1.), arc = p.x * (1. + n * n * (.10 + .12 * n * n)), inn = 1. - kitStep(abs(arc), .131);
+    c = mix(c, red, kitBand(p.y, .080, .112) * inn * front);
+    c = mix(c, white, (kitBand(p.y, .0365, .0455) + kitBand(p.y, -.0095, -.0005) + kitBand(p.y, -.0555, -.0465)) * inn * front);
+    // lettering and badges
+    vec2 A = vec2(.5 - arc / ${f1(KIT_AT.back[0])}, (${f1(KIT_AT.back[2])} - p.y) / ${f1(KIT_AT.back[1])}), F = vec2(.5 + arc / ${f1(KIT_AT.front[0])}, (${f1(KIT_AT.front[2])} - p.y) / ${f1(KIT_AT.front[1])});
+    vec2 H = vec2((arc - ${f1(KIT_AT.patch[3])}) / ${f1(KIT_AT.patch[0])} + .5, (${f1(KIT_AT.patch[2])} - p.y) / ${f1(KIT_AT.patch[1])} + .5);
+    float low = step(p.y, -.1) * front; vec2 uv = mix(A, mix(F, H, low), front), g = step(abs(uv - .5), vec2(.498));
+    vec3 box = mix(vec3(0., 1364., 1024.), mix(vec3(1376., 400., 1024.), vec3(1790., 250., 250.), low), front); // first row, height, width
+    vec3 a = texture2D(kitMap, vec2(clamp(uv.x, .002, .998) * box.z / 1024., 1. - (box.x + clamp(uv.y, .002, .998) * box.y) / 2048.), -.6).rgb;
+    float mark = g.x * g.y; mark *= smoothstep(.0, .05, distance(a, blue)); c = mix(c, a, mark); float ink = mark * smoothstep(.05, .3, distance(a, blue));
+    // cuffs: white, red, white, blue
+    float s = kitArm.z - t; vec3 u = mix(white, red, kitBand(s, .0135, .0205)); u = mix(blue, u, kitStep(s, .0075));
+    float cf = (1. - kitStep(s, .0462)) * step(1.2, vKit.w) * step(.1, t); c = mix(c, u, cf);
+    float col = step(1.5, vKit.w); c = mix(c, k, col);
+    kitRough = mix(.36, .46, max(max(cf, col), ink)); kitGlow = 0.;
+  }
+  float kitH(vec3 p){ p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+  float kitN(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+    return mix(mix(mix(kitH(i), kitH(i + vec3(1, 0, 0)), f.x), mix(kitH(i + vec3(0, 1, 0)), kitH(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(kitH(i + vec3(0, 0, 1)), kitH(i + vec3(1, 0, 1)), f.x), mix(kitH(i + vec3(0, 1, 1)), kitH(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
+  // the neck: towards the top it takes on the skin of the sculpted head (toyhead.js), with the last of the beard
+  void neckColor(inout vec3 c){
+    float h = vKit.x, b = vKit.y; c = mix(c, mix(vec3(.717, .332, .214), vec3(.54, .24, .14), vKit.z), h);
+    float n = kitN(vRest * vec3(620., 250., 620.)), m = kitN(vRest * vec3(1500., 520., 1500.));
+    c = mix(c, vec3(.17, .062, .021) * mix(.65, 1.35, m) * mix(1., .42, smoothstep(.72, 1., b)), clamp(b * b * (3. - 2. * b) * .95 + (n * .6 + m * .4 - .5) * 1.1 * b * (1. - b), 0., .95));
+    kitRough = mix(.43, .5, h); kitCloth = 0.; kitGlow = .22 * h * (1. - .6 * b); toyTurn = 1.; toySoft = mix(toySoft, .85, h);
+  }
+`
 
 /* ---------- material ---------- */
 // light that wraps round the form (big soft lamps, waxy skin) and occlusion on ambient, reflected and, gently, direct light
 export const TOY_PARS = `
   float toyAo = 1., toySoft = 0.;
   // where a surface turns away from the lamp its own shadow is only noise: the soft wrap below does that part
-  float toyShadow(float nl, float s){ return mix(1., s, smoothstep(.02, .42, nl)); }
+  float toyTurn = 0.;
+  float toyShadow(float nl, float s){ return mix(1., s, smoothstep(.02 + .2 * toyTurn, .42 + .25 * toyTurn, nl)); }
   vec3 toyBounce(vec3 alb){ // light that bounces about inside a crease picks up the colour of the toy
     return max(vec3(toyAo), ((toyAo * (2.04 * alb - .33) + (.64 - 4.80 * alb)) * toyAo + (2.76 * alb + .69)) * toyAo);
   }
@@ -138,7 +198,7 @@ export const toyLights = () => THREE.ShaderChunk.lights_fragment_begin.replace(/
  */
 export function toyMaterial (o = {}) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 })
-  const bands = o.bands, rig = o.rig
+  const bands = o.bands, rig = o.rig, kit = o.kit // kit = { map, arm }: the 1998-style shirt
   m.onBeforeCompile = (sh) => {
     if (bands) { sh.uniforms.bandA = { value: col(bands[0]) }; sh.uniforms.bandB = { value: col(bands[1]) }; sh.uniforms.bandW = { value: o.half } }
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 fin; varying vec4 vFin;${bands ? ' varying float vSide;' : ''}`).replace('#include <begin_vertex>', `#include <begin_vertex>\nvFin = fin;${bands ? ' vSide = position.x;' : ''}`)
@@ -152,19 +212,26 @@ export function toyMaterial (o = {}) {
           float det = dot(px, r1) * faceDirection; normal = normalize(abs(det) * normal - sign(det) * (dFdx(f) * r1 + dFdy(f) * r2));
         }`)
     }
+    if (kit) {
+      Object.assign(sh.uniforms, { kitMap: { value: kit.map }, kitArm: { value: kit.arm } })
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 kit; varying vec4 vKit;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvKit = kit;')
+      sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nkitRough = vFin.y; kitCloth = 1.; if (vKit.w > 2.5) neckColor(diffuseColor.rgb); else if (vKit.w > .5) kitColor(diffuseColor.rgb);')
+        .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * kitGlow * toyAo;')
+        .replace('float f = clothFold(vRest) * vCloth.w;', 'float f = clothFold(vRest) * vCloth.w * kitCloth;')
+    }
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying vec4 vFin;${bands ? ' uniform vec3 bandA, bandB; uniform float bandW; varying float vSide;' : ''}`)
-      .replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>\n' + TOY_PARS)
+      .replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>\n' + TOY_PARS + (kit ? KIT_GLSL : ''))
       .replace('#include <color_fragment>', `#include <color_fragment>
         toyAo = saturate(vFin.x); toySoft = vFin.z;
         ${bands ? `{ float d = abs(vFin.w), e = fwidth(vFin.w) * .7 + 1e-4, f = fwidth(vSide) * .7 + 1e-5, in1 = 1. - smoothstep(bandW - f, bandW + f, abs(vSide));
           diffuseColor.rgb = mix(diffuseColor.rgb, bandB, (1. - smoothstep(1. - e, 1. + e, d)) * in1);
           diffuseColor.rgb = mix(diffuseColor.rgb, bandA, (1. - smoothstep(.625 - e, .625 + e, d)) * in1); }` : ''}`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vFin.y;')
+      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = ${kit ? 'kitRough' : 'vFin.y'};`)
       .replace('#include <lights_fragment_begin>', toyLights())
       .replace('#include <aomap_fragment>', TOY_END)
   }
-  m.customProgramCacheKey = () => 'toy' + (bands ? '-bands' : '') + (rig ? '-body' : '')
+  m.customProgramCacheKey = () => 'toy' + (bands ? '-bands' : '') + (rig ? '-body' : '') + (kit ? '-kit98' : '')
   return m
 }
 
@@ -331,6 +398,7 @@ export class Builder {
     A('normal', Float32Array, 3, (a, i, j) => { const v = this.n[i]; a[j] = v.x; a[j + 1] = v.y; a[j + 2] = v.z })
     A('color', Float32Array, 3, (a, i, j) => { const v = this.c[i]; a[j] = v.r; a[j + 1] = v.g; a[j + 2] = v.b })
     A('fin', Float32Array, 4, (a, i, j) => a.set(this.f[i], j))
+    if (this.kit) A('kit', Float32Array, 4, (a, i, j) => { const k = this.kit[i]; if (k) a.set(k, j) })
     if (this.idx) {
       A('cloth', Float32Array, 2, (a, i, j) => { const c = this.cloth[i]; if (c) { a[j] = c[0]; a[j + 1] = c[1] } })
       g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(this.si, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(this.sw, 4))

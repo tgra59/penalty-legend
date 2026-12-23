@@ -1,20 +1,117 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="fr">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Penalty Legend">
+<meta name="apple-mobile-web-app-title" content="Luapoz">
 <meta name="theme-color" content="#050b18">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="assets/icon-180.png">
 <link rel="icon" href="assets/icon-192.png">
-<title>Penalty Legend</title>
+<title>Luapoz et la France de Zidane</title>
 <link rel="stylesheet" href="style.css">
+<link rel="modulepreload" href="lib/three.module.js">
+<link rel="modulepreload" href="lib/three.core.js">
+<link rel="modulepreload" href="game.js">
+<link rel="modulepreload" href="textes.js">
+<link rel="modulepreload" href="rig.js">
+<link rel="modulepreload" href="body.js">
+<link rel="modulepreload" href="toykit.js">
+<link rel="modulepreload" href="keeper.js">
+<link rel="modulepreload" href="striker.js">
+<link rel="modulepreload" href="ending.js">
+<link rel="modulepreload" href="medics.js">
+<link rel="modulepreload" href="gift.js">
+<link rel="modulepreload" href="gift-props.js">
+<link rel="modulepreload" href="face.js">
+<link rel="modulepreload" href="toyhead.js">
+<link rel="modulepreload" href="stadium.js">
+<link rel="modulepreload" href="turf.js">
+<link rel="modulepreload" href="goal.js">
+<link rel="modulepreload" href="backdrop.js">
+<link rel="preload" href="assets/head.bin" as="fetch" crossorigin>
+<link rel="preload" href="assets/head-face.jpg" as="image" crossorigin>
+<link rel="preload" href="assets/grass.webp" as="image" crossorigin>
 </head>
 <body>
+<div id="loader">
+  <h1 class="titre" aria-label="Luapoz et la France de Zidane"><b>LUAPOZ</b><i aria-hidden="true"></i><span>ET LA FRANCE DE ZIDANE</span></h1>
+  <div class="pitch" id="loadBar" role="progressbar" aria-label="Chargement" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+    <div class="trail"><i id="loadTrail"></i></div>
+    <div class="roller" id="loadBall">
+      <svg viewBox="-50 -50 100 100" aria-hidden="true">
+        <defs><clipPath id="lc"><circle r="47"/></clipPath></defs>
+        <circle r="48" fill="#f6f4ee" stroke="#0a0f1c" stroke-width="4"/>
+        <g clip-path="url(#lc)" fill="#14161c" stroke="#14161c" stroke-width="3" stroke-linejoin="round">
+          <path id="lp" d="M0-17 16-5 10 14-10 14-16-5Z"/>
+          <path d="M0-17V-34M16-5 32-11M10 14 20 28M-10 14-20 28M-16-5-32-11" fill="none"/>
+          <path d="M-15-50 15-50 10-37 0-32-10-37ZM52-24 50 8 38 1 33-11 40-22ZM38 42 12 54 13 39 21 29 34 30ZM-38 42-12 54-13 39-21 29-34 30ZM-52-24-50 8-38 1-33-11-40-22Z"/>
+        </g>
+      </svg>
+    </div>
+  </div>
+  <p id="loadText">Gonflage du ballon… à la bouche.</p>
+  <button id="loadRetry" class="hidden">RÉESSAYER</button>
+</div>
+<script>
+// loading screen: follows the real downloads; game.js calls plReady() once the first pictures are drawn
+(function () {
+  var $ = function (id) { return document.getElementById(id) }
+  // rough download sizes in KB; everything else counts as 10
+  var size = { 'three.core.js': 370, 'three.module.js': 170, 'head.bin': 1150, 'face.png': 700, 'grass.webp': 350, 'head-face.jpg': 200, 'icon-192.png': 0, 'icon-180.png': 0 }
+  var total = 2940 + 16 * 10, got = 0, shown = 0, seen = {}, done = false
+  // les phrases de chargement (les autres textes sont dans textes.js) : apostrophe courbe ’ obligatoire
+  var lines = [
+    'Gonflage du ballon… à la bouche.',
+    'On réveille le gardien. Il était en RTT.',
+    'Livraison de Luapoz, en deux colis…',
+    'Repassage du numéro 10. Faux pli assumé.',
+    'Déneigement du terrain à la petite cuillère…',
+    'Équipe de France contactée. Elle a raccroché.',
+    'Échauffement de Luapoz… Il est déjà essoufflé.',
+    'Recherche du talent de Luapoz… 0 résultat.',
+    'Le ballon demande une protection policière.',
+    'Zidane est prévenu. On ne parle plus, on se tient droit.',
+  ]
+  function count (list) {
+    list.forEach(function (e) {
+      var f = e.name.split('?')[0].split('/').pop()
+      if (seen[f] || !/\.(js|bin|png|jpg|webp)$/.test(f)) return
+      seen[f] = 1; got += f in size ? size[f] : 10
+    })
+  }
+  try { new PerformanceObserver(function (l) { count(l.getEntries()) }).observe({ type: 'resource', buffered: true }) } catch (e) {}
+  function draw () {
+    $('loadBall').style.transform = 'translateX(' + shown * ($('loadBar').clientWidth - $('loadBall').clientWidth) + 'px)'
+    $('loadTrail').style.transform = 'scaleX(' + shown + ')'
+    $('loadBar').setAttribute('aria-valuenow', Math.round(shown * 100))
+  }
+  // between two finished files the ball creeps on a little, so it never looks stuck; it never rolls back
+  var tick = setInterval(function () {
+    var real = Math.min(1, got / total) * 0.94
+    shown = Math.max(shown, real, Math.min(shown + 0.004, real + 0.12, 0.95)); draw()
+  }, 120)
+  var n = 0, talk = setInterval(function () { $('loadText').textContent = lines[++n % lines.length] }, 1700)
+  var slow = setTimeout(function () { clearInterval(talk); $('loadText').textContent = 'Connexion lente. On dirait Luapoz en défense.' }, 25000)
+  function stop () { clearInterval(tick); clearInterval(talk); clearTimeout(slow) }
+  window.plReady = function () {
+    if (done) return
+    done = true; stop(); shown = 1; draw()
+    setTimeout(function () { $('loader').classList.add('gone') }, 260)
+    setTimeout(function () { $('loader').remove() }, 900)
+  }
+  window.plFailed = function () {
+    if (done) return
+    done = true; stop()
+    $('loader').classList.add('failed'); $('loadText').textContent = 'Chargement raté. Vérifie ta connexion. Luapoz, lui, accuse la pelouse.'
+    $('loadRetry').classList.remove('hidden'); $('loadRetry').onclick = function () { location.reload() }
+  }
+  addEventListener('error', function () { window.plFailed() }) // an error while the game starts up
+})()
+</script>
 <canvas id="c"></canvas>
 <canvas id="fx"></canvas>
 
@@ -23,32 +120,33 @@
 <div id="flash"></div>
 
 <div id="hud" class="hidden">
-  <div class="hud-l"><span id="roundName">GROUP STAGE</span><span id="tag"></span></div>
+  <div class="hud-l"><span id="roundName"></span><span id="tag"></span></div>
   <div class="hud-c" id="dots"></div>
   <div class="hud-r"><span id="score">0</span></div>
 </div>
 
 <div id="banner"><b id="bannerText"></b><small id="bannerSub"></small></div>
-<div id="hint" class="hidden"><span class="finger"></span>SWIPE UP FROM THE BALL TO SHOOT</div>
+<div id="hint" class="hidden"><span class="finger"></span><span data-txt="aide"></span></div>
 
 <div id="menu" class="panel">
-  <img class="menu-face" src="assets/face.png" alt="">
-  <h1>PENALTY<br><span>LEGEND</span></h1>
-  <p class="sub">Five kicks a round. Score three to go through.<br>Swipe up to shoot. A longer swipe lifts it higher, the angle picks the side, a faster flick hits it harder, and a bent swipe curves it.</p>
-  <button id="playBtn">PLAY</button>
-  <p class="best">BEST <b id="bestMenu">0</b></p>
+  <img class="menu-face" src="assets/face.png" alt="" data-alt="menu.portrait">
+  <h1 class="titre" aria-label="Luapoz et la France de Zidane"><b>LUAPOZ</b><i aria-hidden="true"></i><span>ET LA FRANCE DE ZIDANE</span></h1>
+  <p class="sub rule" data-txt="menu.regle"></p>
+  <p class="sub" data-txt="menu.commandes"></p>
+  <button id="playBtn" data-txt="menu.jouer"></button>
+  <p class="best"><span data-txt="menu.record"></span> <b id="bestMenu">0</b></p>
 </div>
 
 <div id="modal" class="panel hidden">
-  <img class="modal-face" id="modalFace" src="assets/face.png" alt="">
-  <h2 id="modalTitle">ROUND CLEARED</h2>
+  <img class="modal-face" id="modalFace" src="assets/face.png" alt="" data-alt="menu.portrait">
+  <h2 id="modalTitle"></h2>
   <p id="modalText"></p>
-  <button id="modalBtn">NEXT ROUND</button>
+  <button id="modalBtn"></button>
 </div>
 
-<button id="muteBtn" class="hidden" aria-label="Toggle sound">🔊</button>
+<button id="muteBtn" class="hidden" data-aria="menu.son">🔊</button>
 
-<script type="module" src="game.js"></script>
+<script type="module" src="game.js" onerror="plFailed()"></script>
 <script>
 if ('serviceWorker' in navigator) {
   addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}))

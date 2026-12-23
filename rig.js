@@ -37,6 +37,7 @@ const LIMITS = {
  *  o.build       thickness factors, see body.js
  *  o.colors      { skin, kit, kit2, shorts, socks, boots, gloves? }
  *  o.number      shirt number (string) or null
+ *  o.kit98       { name, number }: the 1998-style shirt with polo collar, name and number (instead of o.number), see body.js
  *  o.cross       medic cross on the shirt
  *  o.texFn       (w, h, draw) => THREE.Texture  (canvas texture helper from the game)
  */
@@ -87,7 +88,7 @@ export function makeHuman (o) {
     R.contacts.push({ obj: el, p: V(0, 0, 0), r: 0.045 * s })
   }
   dressHuman(R, o)
-  if (o.number && o.texFn) {
+  if (o.number && o.texFn && !o.kit98) {
     const num = (size) => o.texFn(256, 256, (g, w, h) => { g.fillStyle = '#f7f5ef'; g.font = `900 ${size}px "Arial Black", -apple-system, Arial`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(o.number, w / 2, h / 2 + 10) })
     const map = num(170)
     R.print(map, Math.PI, 0.035, 0.27 * s, 0.27 * s)

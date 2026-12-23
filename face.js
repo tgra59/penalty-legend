@@ -18,7 +18,7 @@
 import * as THREE from './lib/three.module.js'
 import { clamp, smooth, mix } from './toykit.js'
 
-export const EXPRESSIONS = ['neutral', 'effort', 'shock', 'pain', 'scream', 'whimper', 'dazed', 'weakSmile']
+export const EXPRESSIONS = ['neutral', 'effort', 'shock', 'pain', 'scream', 'whimper', 'dazed', 'weakSmile', 'joy']
 
 /* ---------- poses: strength of every muscle ---------- */
 // skin muscles, in the order of their delta fields; L = his left (x > 0), R = his right
@@ -36,6 +36,7 @@ const POSES = {
   whimper: { jaw: 0.1, low: 0.15, wide: -0.1, corn: -0.95, pout: 1, cheek: 0.2, in: 1.15, out: -0.45, pinch: 0.45, open: 0.42, bulge: 0.2, iris: 1.12, pupil: 1.3, eyeY: 0.1, wet: 1, tear: 1, frown: 0.45, lines: 0.5, flush: 0.45, brow: 1, quiver: 0.5 },
   dazed: { jaw: 0.42, wide: -0.2, corn: -0.3, inL: 0.5, inR: 0.1, outL: 0.15, outR: 0.5, openL: 0.24, openR: 0.36, shutL: 0.6, shutR: 0.5, lowL: -0.4, lowR: -0.4, bulge: 0.35, iris: 0.95, pupil: 0.8, drift: 0.55, swirl: 1, brow: 1, tongue: 0.45 },
   weakSmile: { jaw: 0.06, up: 0.4, low: 0.3, wide: 0.7, cornL: 1.15, cornR: 0.3, cheekL: 0.75, cheekR: 0.3, in: 0.85, out: -0.25, open: 0.36, shut: 0.36, bulge: 0.1, iris: 1, pupil: 1, wet: 0.5, frown: 0.2, lines: 0.35, crow: 0.25, flush: 0.25, brow: 1 },
+  joy: { jaw: 0.7, up: 0.85, low: 0.35, wide: 0.95, corn: 1.15, cheek: 1, in: 0.95, out: 0.8, open: 0.32, shut: 0.16, bulge: 0.12, iris: 1.1, pupil: 1.35, wet: 0.6, crow: 1, lines: 0.3, flush: 0.4, brow: 1, tongue: 0.5 },
 }
 const VEC = {}
 for (const k in POSES) { const v = VEC[k] = new Float32Array(KEYS.length); v[ID.iris] = v[ID.pupil] = 1; const { low, ...rest } = POSES[k], o = both(rest); if (low !== undefined) o.low = low; for (const q in o) if (q in ID) v[ID[q]] = o[q] }
