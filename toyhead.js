@@ -26,43 +26,47 @@ async function loadHead (bin, photo) {
   })
   shadeHead(parts, geos)
   parts.forEach((p, i) => {
-    const hair = p.kind === 'hair', m = new THREE.MeshStandardMaterial({ map: face, roughness: 1, metalness: 0, side: hair ? THREE.DoubleSide : THREE.FrontSide })
-    // aCol.rgb is the sculpt's own colour (square-rooted), aCol.a how much of the photo to show; fin as in toykit.js
-    m.onBeforeCompile = (sh) => {
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 aCol, beard, fin; varying vec4 vCol, vFin; varying float vBeard; varying vec3 vObj; varying vec2 vStr;${hair ? ' attribute vec4 strand; varying vec3 vTan;' : ''}`)
-        .replace('#include <begin_vertex>', `#include <begin_vertex>\nvCol = aCol; vFin = fin; vBeard = beard.x; vObj = position; vStr = uv;${hair ? ' vTan = normalMatrix * strand.xyz;' : ''}`)
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-        varying vec4 vCol, vFin; varying float vBeard; varying vec3 vObj; varying vec2 vStr;${hair ? ' varying vec3 vTan;' : ''}
-        float h31(vec3 p){ p = fract(p * vec3(.1031,.1030,.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
-        float n3(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
-          return mix(mix(mix(h31(i),h31(i+vec3(1,0,0)),f.x),mix(h31(i+vec3(0,1,0)),h31(i+vec3(1,1,0)),f.x),f.y),
-                     mix(mix(h31(i+vec3(0,0,1)),h31(i+vec3(1,0,1)),f.x),mix(h31(i+vec3(0,1,1)),h31(i+vec3(1,1,1)),f.x),f.y),f.z); }`)
-        .replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>\n' + TOY_PARS + (hair ? HAIR_PARS : ''))
-        .replace('#include <map_fragment>', `
-        toyAo = vFin.x; toySoft = vFin.z;
-        vec3 own = vCol.rgb * vCol.rgb;
-        ${hair
-          ? `float st = n3(vec3(vStr.y * 26., vStr.x * 2.2, 3.)); own = max(own, vec3(.10, .052, .024)) * mix(.72, 1.28, st);
-             own *= mix(vec3(.42, .33, .27), vec3(1.14, 1.12, 1.06), smoothstep(.15, .95, toyAo)); hairTan = normalize(vTan); hairStrand = st;`
-          : 'own *= mix(1., mix(.7, 1.3, n3(vObj * vec3(420., 210., 420.))), vBeard); own = mix(own, texture2D(map, vMapUv).rgb * 1.45, vCol.a);'}
-        diffuseColor.rgb *= own;`)
-        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vFin.y;')
-        .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>' + (hair ? '\nmaterial.specularColor = material.specularColorBlended = vec3(.034, .024, .015); material.specularF90 = .3;' : ''))
-        .replace('#include <lights_fragment_begin>', toyLights())
-        .replace('#include <aomap_fragment>', TOY_END + (hair ? `{
-          // cool lamps must not turn brown hair violet: keep their strength, drop most of their colour
-          vec3 c = max(material.diffuseColor, vec3(.004)), e = reflectedLight.directDiffuse / c, a = reflectedLight.indirectDiffuse / c;
-          reflectedLight.directDiffuse = c * mix(e, vec3(dot(e, vec3(.3, .6, .1))), .65); reflectedLight.indirectDiffuse = c * mix(a, vec3(dot(a, vec3(.3, .6, .1))), .8);
-        }` : ''))
-        // a little light of its own, so the face never drops into black under the stadium lamps
-        .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += diffuseColor.rgb * ${hair ? '0.10' : '0.22'} * toyAo;`)
-    }
-    m.customProgramCacheKey = () => 'legend-' + (hair ? 'hair' : 'skin')
-    const me = new THREE.Mesh(geos[i], m); me.castShadow = true; me.receiveShadow = !hair; me.name = p.kind
+    const hair = p.kind === 'hair', m = headMaterial(face, hair), me = new THREE.Mesh(geos[i], m); me.castShadow = true; me.receiveShadow = !hair; me.name = p.kind
     if (hair) { me.onBeforeShadow = () => geos[i].setDrawRange(0, geos[i].userData.shadowCount); me.onAfterShadow = () => geos[i].setDrawRange(0, Infinity) }
     group.add(me)
   })
   return group
+}
+
+function headMaterial (face, hair) {
+  const m = new THREE.MeshStandardMaterial({ map: face, roughness: 1, metalness: 0, side: hair ? THREE.DoubleSide : THREE.FrontSide })
+  // aCol.rgb is the sculpt's own colour (square-rooted), aCol.a how much of the photo to show; fin as in toykit.js
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 aCol, beard, fin; varying vec4 vCol, vFin; varying float vBeard; varying vec3 vObj; varying vec2 vStr;${hair ? ' attribute vec4 strand; varying vec3 vTan;' : ''}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvCol = aCol; vFin = fin; vBeard = beard.x; vObj = position; vStr = uv;${hair ? ' vTan = normalMatrix * strand.xyz;' : ''}`)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec4 vCol, vFin; varying float vBeard; varying vec3 vObj; varying vec2 vStr;${hair ? ' varying vec3 vTan;' : ''}
+      float h31(vec3 p){ p = fract(p * vec3(.1031,.1030,.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+      float n3(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
+        return mix(mix(mix(h31(i),h31(i+vec3(1,0,0)),f.x),mix(h31(i+vec3(0,1,0)),h31(i+vec3(1,1,0)),f.x),f.y),
+                   mix(mix(h31(i+vec3(0,0,1)),h31(i+vec3(1,0,1)),f.x),mix(h31(i+vec3(0,1,1)),h31(i+vec3(1,1,1)),f.x),f.y),f.z); }`)
+      .replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>\n' + TOY_PARS + (hair ? HAIR_PARS : ''))
+      .replace('#include <map_fragment>', `
+      toyAo = vFin.x; toySoft = vFin.z;
+      vec3 own = vCol.rgb * vCol.rgb;
+      ${hair
+        ? `float st = n3(vec3(vStr.y * 26., vStr.x * 2.2, 3.)); own = max(own, vec3(.10, .052, .024)) * mix(.72, 1.28, st);
+           own *= mix(vec3(.42, .33, .27), vec3(1.14, 1.12, 1.06), smoothstep(.15, .95, toyAo)); hairTan = normalize(vTan); hairStrand = st;`
+        : 'own *= mix(1., mix(.7, 1.3, n3(vObj * vec3(420., 210., 420.))), vBeard); own = mix(own, texture2D(map, vMapUv).rgb * 1.45, vCol.a);'}
+      diffuseColor.rgb *= own;`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vFin.y;')
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>' + (hair ? '\nmaterial.specularColor = material.specularColorBlended = vec3(.034, .024, .015); material.specularF90 = .3;' : ''))
+      .replace('#include <lights_fragment_begin>', toyLights())
+      .replace('#include <aomap_fragment>', TOY_END + (hair ? `{
+        // cool lamps must not turn brown hair violet: keep their strength, drop most of their colour
+        vec3 c = max(material.diffuseColor, vec3(.004)), e = reflectedLight.directDiffuse / c, a = reflectedLight.indirectDiffuse / c;
+        reflectedLight.directDiffuse = c * mix(e, vec3(dot(e, vec3(.3, .6, .1))), .65); reflectedLight.indirectDiffuse = c * mix(a, vec3(dot(a, vec3(.3, .6, .1))), .8);
+      }` : ''))
+      // a little light of its own, so the face never drops into black under the stadium lamps
+      .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += diffuseColor.rgb * ${hair ? '0.10' : '0.22'} * toyAo;`)
+  }
+  m.customProgramCacheKey = () => 'legend-' + (hair ? 'hair' : 'skin')
+  return m
 }
 
 // a soft sheen that runs across the strands, in the colour of the hair
@@ -132,8 +136,83 @@ function shadeHead (parts, geos) {
 }
 
 /* ---------- keeper ---------- */
-/** the scanned head, chin at y = 0 */
-export const loadKeeperHead = () => loadHead('assets/keeper-head.bin', 'assets/keeper-face.jpg')
+/**
+ * The scanned head, chin at y = 0. The file holds the skin, eyes and mouth in one mesh, all with the scan's own photo, and the spines of
+ * his locks, from which the hair is built here. The skin mesh carries userData.face for keeper-face.js, which moves it.
+ */
+export async function loadKeeperHead () {
+  const bin = 'assets/keeper-head.bin'
+  const [buf, photo] = await Promise.all([
+    fetch(bin).then((r) => { if (!r.ok) throw new Error(bin + ' ' + r.status); return r.arrayBuffer() }),
+    new THREE.TextureLoader().loadAsync('assets/keeper-face.jpg'),
+  ])
+  photo.colorSpace = THREE.SRGBColorSpace; photo.anisotropy = 4
+  const hl = new DataView(buf).getUint32(0, true), { parts: [skin, hair], face } = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl)))
+  const get = (T, [at, size]) => new T(buf, 4 + hl + at, size), [lo, hi] = skin.range, units = (a) => { const out = new Float32Array(a.length); for (let i = 0; i < a.length; i++) out[i] = lo + a[i] / 65535 * (hi - lo); return out }
+  const group = new THREE.Group(), attr = (g, name, a, k, norm = false) => { const b = new THREE.BufferAttribute(a, k, norm); g.setAttribute(name, b); return b }
+
+  /* skin */
+  {
+    const g = new THREE.BufferGeometry(), n = skin.n, P = units(get(Uint16Array, skin.position)), N8 = get(Int8Array, skin.normal), N = new Int16Array(n * 3), part = get(Uint8Array, skin.part), kind = new Float32Array(n * 2)
+    for (let i = 0; i < n * 3; i++) N[i] = N8[i] * 258
+    for (let i = 0; i < n; i++) kind[i * 2] = part[i]
+    attr(g, 'position', P, 3).setUsage(THREE.DynamicDrawUsage); attr(g, 'normal', N, 3, true).setUsage(THREE.DynamicDrawUsage); attr(g, 'aRest', P.slice(), 3); attr(g, 'kind', kind, 2)
+    attr(g, 'uv', get(Uint16Array, skin.uv), 2, true); attr(g, 'aCol', get(Uint8Array, skin.color), 4, true); attr(g, 'fin', get(Uint8Array, skin.fin), 4, true); { const h = get(Uint8Array, skin.hairy), b = new Uint8Array(n * 4); for (let i = 0; i < n; i++) b[i * 4] = h[i]; attr(g, 'beard', b, 4, true) } // where hair grows: no shine of skin
+    g.setIndex(new THREE.BufferAttribute(get(Uint16Array, skin.index), 1)); g.boundingSphere = new THREE.Sphere(V(0, 0.17, 0), 0.32)
+    const m = headMaterial(photo, false), first = m.onBeforeCompile, uniforms = {
+      uLook: { value: new THREE.Vector2() }, uShut: { value: new THREE.Vector2() }, // where the eyes look; how far each is shut
+    }
+    m.onBeforeCompile = (sh) => {
+      first(sh); Object.assign(sh.uniforms, uniforms)
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aRest; attribute vec2 kind; varying vec2 vKind;').replace('vObj = position;', 'vObj = aRest; vKind = kind;')
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vKind; uniform vec2 uLook, uShut;')
+        .replace('texture2D(map, vMapUv)', 'texture2D(map, vMapUv + (vKind.x > 3.5 && vKind.x < 5.5 ? uLook : vec2(0.)))')
+        // a shut lid is stretched skin: let the tone of the skin beside it come through
+        .replace('diffuseColor.rgb *= own;', 'own *= mix(vec3(1.), vec3(.60, .64, .68), vBeard); if (vKind.x < 1.5) own = mix(own, vec3(.66, .31, .195), smoothstep(.1, .8, vKind.y) * (vObj.x > 0. ? uShut.x : uShut.y) * .85); diffuseColor.rgb *= own;')
+        .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor *= 1. - vBeard; material.specularColorBlended *= 1. - vBeard; material.specularF90 *= 1. - .9 * vBeard; toySoft *= 1. - .7 * vBeard;')
+        .replace('* 0.22 * toyAo;', '* 0.22 * toyAo * (1. - vFin.w) * (1. - .55 * vBeard);') // fin.w: 1 where the head has become neck and must look like the body
+    }
+    m.customProgramCacheKey = () => 'keeper-skin'
+    const mesh = new THREE.Mesh(g, m); mesh.name = 'head'; mesh.castShadow = mesh.receiveShadow = true
+    mesh.userData.face = { ...face, part, live: skin.live, liveTris: skin.liveTris, uniforms, heights: units(get(Uint16Array, face.height.z)) }
+    group.add(mesh)
+  }
+
+  /* hair: every lock a flat rounded blade with a shallow groove */
+  {
+    const S = hair.seg, R = 6, rows = S + 1, n = hair.n * rows * R, spine = units(get(Uint16Array, hair.position)), up = get(Int8Array, hair.normal), light = get(Uint8Array, hair.ao), lock = get(Uint8Array, hair.lock)
+    const P = new Float32Array(n * 3), uv = new Float32Array(n * 2), aCol = new Uint8Array(n * 4), fin = new Uint8Array(n * 4), strand = new Int8Array(n * 4), idx = new Uint16Array(hair.n * S * (R - 1) * 6)
+    const t = V(), u = V(), sd = V(), p = V(), HI = [-0.25, 0.7, 0.96, 1, 0.72, -0.25], AC = [-1, -0.74, -0.2, 0.3, 0.76, 1], deep = [0.235, 0.168, 0.122], warm = [0.33, 0.236, 0.165]; let q = 0
+    for (let l = 0; l < hair.n; l++) {
+      const wd = lock[l * 4] / 255 * 0.02, short = lock[l * 4 + 1] / 255, g = lock[l * 4 + 2] / 255, light1 = g > 0.86 ? 1 : g * 0.42, o = l * rows * R
+      for (let a = 0; a < rows; a++) {
+        const k = l * rows + a, k0 = l * rows + Math.max(0, a - 1), k1 = l * rows + Math.min(S, a + 1), f = a / S
+        t.set(spine[k1 * 3] - spine[k0 * 3], spine[k1 * 3 + 1] - spine[k0 * 3 + 1], spine[k1 * 3 + 2] - spine[k0 * 3 + 2]).normalize(); u.set(up[k * 3], up[k * 3 + 1], up[k * 3 + 2]).normalize(); sd.crossVectors(t, u).normalize(); u.crossVectors(sd, t)
+        const ww = wd * (Math.min(1, f * 4 + 0.45) * Math.sqrt(Math.max(0, 1 - f ** 2.6)) + 0.03)
+        for (let r = 0; r < R; r++) {
+          const i = o + a * R + r, ao = light[k] / 255 * (r === 0 || r === R - 1 ? 0.72 : 1), tone = clamp(light1 * (0.35 + 0.65 * f) + (r === 3 ? 0.12 : 0), 0, 1)
+          p.set(spine[k * 3], spine[k * 3 + 1], spine[k * 3 + 2]).addScaledVector(sd, AC[r] * ww).addScaledVector(u, HI[r] * ww * 0.19); P[i * 3] = p.x; P[i * 3 + 1] = p.y; P[i * 3 + 2] = p.z
+          uv[i * 2] = g * 20 + f * mix(1.5, 0.6, short); uv[i * 2 + 1] = g * 37 + (AC[r] * 0.5 + 0.5) * mix(0.9, 0.6, short)
+          for (let c = 0; c < 3; c++) { aCol[i * 4 + c] = Math.sqrt(mix(deep[c], warm[c], tone) ** 2.2) * 255; strand[i * 4 + c] = t.getComponent(c) * 127 }
+          strand[i * 4 + 3] = f * f * (1 - short) * smooth(0.2, 0.3, p.y) * 127 // how much it swings
+          fin[i * 4] = clamp(ao, 0, 1) * 255; fin[i * 4 + 1] = 0.5 * 255; fin[i * 4 + 2] = 0.25 * 255
+          if (a < S && r < R - 1) { idx[q++] = i; idx[q++] = i + 1; idx[q++] = i + R; idx[q++] = i + 1; idx[q++] = i + R + 1; idx[q++] = i + R }
+        }
+      }
+    }
+    const g = new THREE.BufferGeometry(); attr(g, 'position', P, 3); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeVertexNormals()
+    attr(g, 'uv', uv, 2); attr(g, 'aCol', aCol, 4, true); attr(g, 'fin', fin, 4, true); attr(g, 'strand', strand, 4, true); attr(g, 'beard', new Uint8Array(n * 4), 4, true)
+    const m = headMaterial(photo, true), first = m.onBeforeCompile, uSwing = { value: V() }
+    m.onBeforeCompile = (sh) => {
+      first(sh); sh.uniforms.uSwing = uSwing
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 uSwing;').replace('vTan = normalMatrix * strand.xyz;', 'vTan = normalMatrix * strand.xyz; transformed += uSwing * strand.w;')
+      sh.fragmentShader = sh.fragmentShader.replace('vec3(.10, .052, .024)', 'vec3(.012, .007, .004)')
+    }
+    m.customProgramCacheKey = () => 'keeper-hair'
+    const mesh = new THREE.Mesh(g, m); mesh.name = 'hair'; mesh.castShadow = true; mesh.userData.swing = uSwing.value; group.add(mesh)
+  }
+  return group
+}
 
 /* ---------- medics ---------- */
 /** a friendly rounded toy head; its chin sits at y = 0. o: { skin, hair, beard, hat: 'cap', size } — one mesh, one draw call */

@@ -24,6 +24,7 @@ const SLEEVE_POSE = 0.5 // the sleeves are modelled with the arms held this far 
  * dressHuman(R, o): builds the skinned body for a rig that has just been created (rest pose, root at origin).
  *  o.build   { limb, torso, foot, boot, hand }  thickness factors: a lanky figure is < 1, a stocky keeper > 1
  *            muscle  0 = plain toy limbs … 1 = the thighs, calves, upper and lower arms and chest of an athlete
+ *  o.neckFit see "neck": a neck that carries on the skin of a sculpted head
  *  o.kit98   { name, number }: royal blue shirt after 1998, with polo collar, V neck, stripes, name and number
  *  o.folds   height of the soft creases in the shirt, in metres (0 = none)
  */
@@ -161,12 +162,20 @@ export function dressHuman (R, o) {
   const wNeck = (y) => { const k = smooth(neckP.y - 0.02 * s, neckP.y + 0.03 * s, y), h = smooth(neckP.y + neckLen * 0.6, neckP.y + neckLen * 1.2, y); return [['chest', 1 - k], ['neck', k * (1 - h)], ['head', k * h]] }
   const nl = neckLen / s
   // flares into the shoulders, narrows at the throat, opens again under the jaw and ends inside the skull
-  if (!o.kit98) B.loft([[-0.055, 1.30, 0.1], [-0.025, 1.16, 0.15], [-0.005, 1.08, 0.35], [0.012, 1.04, 0.7], [0.03, 1.015, 0.95], [nl * 0.45, 1, 1], [nl * 0.8, 1, 0.85], [nl + 0.01, 1.03, 0.6], [nl + 0.045, 1.08, 0.4], [nl + 0.085, 1.0, 0.3]].map(([y, r, ao]) => ({
+  if (!o.kit98 && !o.neckFit) B.loft([[-0.055, 1.30, 0.1], [-0.025, 1.16, 0.15], [-0.005, 1.08, 0.35], [0.012, 1.04, 0.7], [0.03, 1.015, 0.95], [nl * 0.45, 1, 1], [nl * 0.8, 1, 0.85], [nl + 0.01, 1.03, 0.6], [nl + 0.045, 1.08, 0.4], [nl + 0.085, 1.0, 0.3]].map(([y, r, ao]) => ({
     p: V(0, neckP.y + y * s, lean * s * smooth(-0.02, nl + 0.05, y)), rx: nr * r * T, rz: nr * r * T * 1.08, c: skin, m: 'skin', ao, w: wNeck(neckP.y + y * s),
   })), { seg: 20 })
   // the head shades neck, collar and shoulders
   const headP = at('head'); B.shade([0, B.count], ballShade(V(0, headP.y + (o.headY ?? 0.17), 0.02 * s), (o.headR ?? 0.165) * 1.08, 1))
   if (o.kit98) throat(B, { s, chestP, skin, kit: kitRest })
+  if (o.neckFit) {
+    // neckFit: [half width, half depth, top at the back] of the oval in which the head itself ends (export_keeper_head.py): neck and
+    // head share surface, shade and, from there up, every movement. All the bending happens below, in the collar
+    const [rx, rz, back] = o.neckFit, hy = headP.y, n0 = B.count, rows = [-0.135, -0.115, -0.1, -0.088, -0.077, -0.067, -0.058, -0.049, -0.04, -0.031, -0.022, -0.010, 0.004]
+    const wt = (y) => { const k = smooth(-0.115, -0.062, y), h = smooth(-0.088, -0.026, y); return [['chest', 1 - k], ['neck', k * (1 - h)], ['head', k * h]] }
+    B.loft(rows.map((y, i) => { const f = 1 + 0.16 * smooth(-0.07, -0.13, y); return { p: V(0, hy + y, 0), rx: rx * f, rz: rz * f, c: skin, m: 'skin', w: wt(y), fix: (q, a) => { q.y += back * (0.5 - 0.5 * Math.sin(a)) * smooth(rows.length - 5, rows.length - 1, i) } } }), { seg: 32 })
+    B.shade([n0, B.count], (p) => mix(mix(0.60, 0.76, 0.5 - 0.5 * p.z / Math.hypot(p.x, p.z)), 0.9, smooth(-0.034, -0.060, p.y - hy)) * mix(0.3, 1, smooth(yTop + 0.004 * s, yTop + 0.030 * s, p.y)))
+  }
 
   /* ---------- shorts: one surface that splits into two legs ---------- */
   const hipY = at('lHip').y, hipX = at('lHip').x, hem0 = hipY - thigh * 0.56, crotch = hipsP.y - 0.172 * s

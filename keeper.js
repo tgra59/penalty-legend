@@ -17,6 +17,7 @@
                                          returns k of the save (the moment the hands meet the ball)
     km.strike(late)                      the ball has just been hit (late = how long ago)
     km.update(dt, mood, look)            every frame; look = world position he watches
+    km.taunt(def), km.stopTaunt()        a provocation (taunts.js) on top of the live layer; waits until a running plan is over
 */
 import * as THREE from './lib/three.module.js'
 
@@ -45,7 +46,7 @@ export function decideSave (sk, sh, base, feet, hands, T, ballR, halfW) {
     gx = sh.tx + rand(-sk.err, sk.err) + sh.curve * 2
     gy = sh.ty + rand(-sk.err, sk.err) * 0.6
   } else {
-    gx = [-3, -1.6, 0, 1.6, 3][Math.floor(Math.random() * 5)]
+    gx = sk.side && Math.random() < 0.6 ? sk.side * rand(1.4, 3.2) : [-3, -1.6, 0, 1.6, 3][Math.floor(Math.random() * 5)]
     gy = rand(0.3, 2.1)
   }
   gx = clamp(gx, -3.5, 3.5); gy = clamp(gy, 0.15, 2.3)
@@ -56,10 +57,11 @@ export function decideSave (sk, sh, base, feet, hands, T, ballR, halfW) {
   const d = Math.hypot(dx, dy)
   if (d > sk.reach) { dx *= sk.reach / d; dy *= sk.reach / d }
   const x0 = base.x + Math.sin(T * 2.3) * 0.5, x1 = base.x + dx, y1 = base.y + dy, upright = Math.abs(roll) <= 0.6
+  const go = Math.max(sk.react, sh.dur - sk.dive - 0.06) // times his dive: not down before the ball is there
   let x = x0, y = base.y, r = 0, vy = 0, landed = false
   for (let t = 1 / 60; t < sh.dur + 1 / 60; t += 1 / 60) {
-    if (t < sk.react) continue
-    const p = clamp((t - sk.react) / sk.dive, 0, 1), e = 1 - Math.pow(1 - p, 3)
+    if (t < go) continue
+    const p = clamp((t - go) / sk.dive, 0, 1), e = 1 - Math.pow(1 - p, 3)
     if (p < 1) { x = mix(x0, x1, e); y = mix(base.y, y1, e) + Math.sin(p * Math.PI) * 0.25; r = roll * e } else {
       if (!(landed && upright)) { vy -= G / 60; y += vy / 60 }
       r = mix(r, upright ? 0 : Math.sign(roll) * 1.57, (upright ? 6 : 3) / 60)
@@ -180,6 +182,7 @@ export function createKeeper ({ R, holder, state, base, halfW, onThud }) {
   const reach = [0, 1].map(() => ({ x: 0, y: 0, z: 0, w: 0, stop: 0, min: 0.45 })) // a hand thrown towards a point it cannot get to
   const kick = [0, 1].map(() => ({ x: 0, y: 0, z: 0, w: 0, stop: 0, min: 0.45 })) // the same for a leg
   const headHold = { w: 0 }
+  const palmTo = [0, 1].map(() => ({ v: new THREE.Vector3(), w: 0 })), wristTo = [0, 1].map(() => new THREE.Vector3()) // for the taunts: where a palm faces, extra turn of the wrist
   const W = { spine: V(), chest: V(), neck: V(), head: V(), sh: [V(), V()], el: [V(), V()], wr: [V(), V()], tip: [V(), V()], hip: [V(), V()], kn: [V(), V()], an: [V(), V()], toe: [V(), V()] } // joint positions in the world
   const qH = Q(), qS = Q(), qC = Q(), qN = Q(), qHd = Q(), qK = Q(), qL = Q(), qF = Q(), qi = Q(), q1 = Q(), q2 = Q()
   const e1 = new THREE.Euler(), a = V(), b = V(), n = V(), m = V(), z = V(), x = V(), y = V(), tgt = V(), M = new THREE.Matrix4()
@@ -455,16 +458,18 @@ export function createKeeper ({ R, holder, state, base, halfW, onThud }) {
       // palm: towards the ball, or flat on the grass
       const pw = clamp(mix(mix(o[c + 6], 1, reach[i].w), h.palm, h.w), -1, 1) * (1 - headHold.w)
       let ta = 0, xa = 0
-      if (pw) {
-        a.set(0, pw < 0 ? -1 : 0, pw < 0 ? 0 : 1).applyQuaternion(qi.copy(qF).invert())
-        ta = clamp(Math.atan2(sd * a.z, -sd * a.x), -1.7, 2.2) * Math.abs(pw)
-        xa = clamp(Math.atan2(-a.y, Math.hypot(a.x, a.z)), -0.5, 1.15) * Math.abs(pw)
+      const pt = palmTo[i], pk = mix(Math.abs(pw), 1, pt.w)
+      if (pk) {
+        a.set(0, pw < 0 ? -1 : 0, pw < 0 ? 0 : 1).lerp(pt.v, pt.w).applyQuaternion(qi.copy(qF).invert())
+        ta = clamp(Math.atan2(sd * a.z, -sd * a.x), -1.7, 2.2) * pk
+        xa = clamp(Math.atan2(-a.y, Math.hypot(a.x, a.z)), -0.5, 1.15) * pk
       }
       if (dt >= 0) { const w = 1 - Math.exp(-dt * 16); ta = twist[i] += (ta - twist[i]) * w; xa = ext[i] += (xa - ext[i]) * w }
       if (xa) { let free = 9; for (let k = 0; k < BALLS; k++) free = Math.min(free, W.wr[i].distanceTo(ball8[k]) - HEAD[k * 4 + 3]); xa *= sm(0.1, 0.25, free) } // next to the head the hand stays in line with the forearm
       q2.setFromAxisAngle(Y, ta * 0.5)
       el.quaternion.setFromAxisAngle(X, -bend).multiply(q2)
       wr.quaternion.copy(q2).multiply(q1.setFromEuler(e1.set(0, 0, sd * xa)))
+      const wt = wristTo[i]; if (wt.lengthSq() > 1e-8) wr.quaternion.multiply(q1.setFromEuler(e1.set(wt.x, wt.y, wt.z)))
       W.tip[i].set(0, -PALM, 0).applyQuaternion(qF.multiply(q2).multiply(wr.quaternion)).add(W.wr[i])
     }
     // legs
@@ -880,6 +885,7 @@ export function createKeeper ({ R, holder, state, base, halfW, onThud }) {
       if (L.next < 0) { L.roam = rand(-0.24, 0.24); L.next = rand(0.9, 2) }
       gx = base.x + L.roam; vmax = 2.3
     }
+    if (TA.now) { gx = L.x; gz = L.z; L.act = '' } // stays where he is
     if (L.act === 'pump' && L.actT < 0.75) vmax = 0.25
     if (L.act === 'sulk' && L.actT < 0.3) vmax = 0.3
     const dx = gx - L.x, dz = gz - L.z, d = Math.hypot(dx, dz)
@@ -891,7 +897,7 @@ export function createKeeper ({ R, holder, state, base, halfW, onThud }) {
     // turns towards where he walks; back in goal he always faces the ball
     const yawTo = away * (L.act === 'pump' && L.actT < 0.85 ? 0.25 : 1) * (shock ? Math.atan2(dx, dz) : clamp(dx, -1, 1) * 1.15)
     L.yaw += clamp((yawTo - L.yaw) * 5, -4, 4) * dt
-    L.set += ((away > 0.3 || L.act || shock ? 0 : 1) - L.set) * (1 - Math.exp(-dt * 5))
+    L.set += ((away > 0.3 || L.act || shock || TA.now ? 0 : 1) - L.set) * (1 - Math.exp(-dt * 5))
     // reactions
     L.actT += dt
     const len = { pump: 1.5, sulk: 1.5, phew: 1.4 }[L.act] || 0
@@ -944,8 +950,29 @@ export function createKeeper ({ R, holder, state, base, halfW, onThud }) {
     L.spread += (Math.hypot(foot[0].x - foot[1].x, foot[0].z - foot[1].z) - L.spread) * (still ? 1 : 1 - Math.exp(-dt * 9))
     o[1] = mix(mix(0.9, 0.84, sm(0.4, 2, speed)), 0.76, set) + bob * 0.008 * set - Math.max(0, L.spread - 0.3) * 0.09 - (1 - Math.abs(L.lastDown)) * 0.012 * sm(0.4, 1.5, speed)
     if (wa > 0.001) react(o, wa)
+    if (TA.now && !still) tauntPose(o, dt)
     headHold.w += ((shock ? 1 : 0) - headHold.w) * (1 - Math.exp(-dt * 3.2)); if (headHold.w < 0.002) headHold.w = 0
     if (shock) { o[13] += Math.sin(t * 2.3) * 0.04 + 0.05; o[14] += Math.sin(t * 1.3) * 0.12 * (1 - away); o[7] += 0.04 }
+  }
+
+  // a provocation: eases in, runs its time, eases out. The gesture writes a whole pose, which is blended over the live one.
+  const TA = { now: null, t: 0, w: 0, off: false }, tp = new Float32Array(N), grabTo = [0, 1].map(() => ({ v: V(), w: 0 })), side = (s) => s === 'l' ? 0 : 1
+  const tauntCtl = {
+    arm (s, h, e) { const c = ARM[side(s)]; for (let k = 0; k < 3; k++) { tp[c + k] = h[k]; tp[c + 3 + k] = e[k] } tp[c + 6] = 0 },
+    palm (s, d, w = 1) { const q = palmTo[side(s)]; q.v.fromArray(d); q.w = w },
+    wrist (s, r) { wristTo[side(s)].fromArray(r) },
+    grab (s, at, w = 1) { const q = grabTo[side(s)]; q.v.copy(at); q.w = w },
+  }
+  function tauntReset () { for (let i = 0; i < 2; i++) { palmTo[i].w = grabTo[i].w = 0; wristTo[i].set(0, 0, 0) } }
+  function tauntPose (o, dt) {
+    TA.t += dt; if (TA.t > TA.now.dur) TA.off = true
+    TA.w = clamp(TA.w + (TA.off ? -dt : dt) / 0.3, 0, 1)
+    tauntReset()
+    if (TA.off && TA.w <= 0) { TA.now = null; return }
+    tp.set(o); TA.now.pose(tp, TA.t, tauntCtl)
+    const w = smooth(TA.w)
+    for (let i = 0; i < N; i++) o[i] = mix(o[i], tp[i], w)
+    for (let i = 0; i < 2; i++) { palmTo[i].w *= w; grabTo[i].w *= w; wristTo[i].multiplyScalar(w) }
   }
 
   function react (o, w) {
@@ -972,7 +999,7 @@ export function createKeeper ({ R, holder, state, base, halfW, onThud }) {
   function shoot (ball, saved, guess, lead, fate) {
     if (plan) for (let i = 0; i < 2; i++) { const f = foot[i], s = feet[i]; f.x = s.x; f.y = s.y; f.z = s.z; f.yaw = s.yaw; f.heel = s.heel; f.down = true }
     lead0 = lead; tau = -lead; lag = 0; thudDone = false
-    L.act = ''; headHold.w = 0
+    L.act = ''; headHold.w = 0; TA.now = null; TA.w = 0; tauntReset()
     const v = { a: rand(-1, 1), b: rand(-1, 1), c: rand(-1, 1), one: false, top: false }
     if (saved) {
       const at = (zz) => { const k = 1 - zz / 11; ball.at(k, tmpP); return k }
@@ -1022,7 +1049,7 @@ export function createKeeper ({ R, holder, state, base, halfW, onThud }) {
       // fade out what was left from the previous motion (critically damped, so speed is continuous too)
       const w = 7, e = Math.exp(-w * dt)
       for (let i = 0; i < N; i++) { const j = offV[i] + w * off[i]; off[i] = (off[i] + j * dt) * e; offV[i] = (offV[i] - w * j * dt) * e; out[i] = want[i] + off[i] }
-      for (let i = 0; i < 2; i++) { const f = foot[i], s = feet[i]; s.x = f.x; s.y = f.y; s.z = f.z; s.yaw = f.yaw; s.heel = f.heel; s.w = 1; hold[i].w = reach[i].w = kick[i].w = 0 }
+      for (let i = 0; i < 2; i++) { const f = foot[i], s = feet[i]; s.x = f.x; s.y = f.y; s.z = f.z; s.yaw = f.yaw; s.heel = f.heel; s.w = 1; hold[i].w = reach[i].w = kick[i].w = 0; const h = grabTo[i]; if (h.w > 0) { hold[i].x = h.v.x; hold[i].y = h.v.y; hold[i].z = h.v.z; hold[i].w = h.w; hold[i].palm = 0 } }
     }
     if (first) { first = false; prev.set(out); L.x = base.x }
     if (dt > 0) for (let i = 0; i < N; i++) vel[i] = (out[i] - prev[i]) / dt
@@ -1043,6 +1070,9 @@ export function createKeeper ({ R, holder, state, base, halfW, onThud }) {
       return k
     },
     strike () { lag = -tau },
+    taunt (def) { TA.now = def; TA.t = TA.w = 0; TA.off = false },
+    stopTaunt (now) { if (now) { TA.now = null; TA.w = 0; tauntReset() } else TA.off = true },
+    tauntState: TA,
     update,
     debug: { W, feet, hold, out, gap, get plan () { return plan }, get tau () { return tau }, L, foot },
   }

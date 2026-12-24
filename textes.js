@@ -16,12 +16,13 @@
   Le gardien s’appelle El Macwon. Le ton : la satire politique (49.3, taxes, pouvoir d’achat, dette…).
   Les blagues sur l’hôpital attendent la chute, à cause de la surprise ci-dessus.
 
-  Quatre endroits à part, car lus avant ce fichier :
+  Quelques endroits à part, car lus avant ce fichier :
     - l’écran de chargement et le titre (LUAPOZ… VS EL MACWON) : index.html
     - le nom sous l’icône du téléphone : index.html (apple-mobile-web-app-title) et manifest.json
     - le guide d’installation iPhone : index.html
     - les inscriptions du maillot : body.js
     - la scène du cadeau : tout en haut de gift.js
+    - le billet de 500 : taunt-billet.js
 */
 const TEXTES = {
 
@@ -123,6 +124,14 @@ const TEXTES = {
     [`PRESQUE !`, `Ouvrons un grand débat`],
     [`C'EST LE PARKING !`, `Payant, évidemment`],
   ],
+
+  /* ---------- El Macwon vous provoque (après un tir raté). Une liste par geste ---------- */
+  provocations: {
+    doigt: [[`IL VOUS A ENTENDUS`, `Voici sa réponse`], [`DIALOGUE SOCIAL`, `Première proposition`], [`CONSULTATION CITOYENNE`, `Résultat : un doigt`]],
+    flashball: [[`MAINTIEN DE L'ORDRE`, `Tout s'est bien passé`], [`SOMMATION D'USAGE`, `Après le tir`], [`PAN !`, `Aucune bavure, dit-il`]],
+    poches: [[`LES CAISSES SONT VIDES`, `Il a bien cherché`], [`PLUS UN ROND !`, `Demandez aux actionnaires`], [`ET VOTRE AUGMENTATION ?`, `Voilà, voilà`]],
+    billet: [[`500 € EN FUMÉE`, `C'étaient les vôtres`], [`BUDGET ADOPTÉ`, `Bien au chaud`], [`IL FAIT DES ÉCONOMIES`, `De chauffage`]],
+  },
 
   /* ---------- écran : tour gagné ---------- */
   gagne: [

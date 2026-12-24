@@ -5,6 +5,8 @@ import { createKeeper, decideSave } from './keeper.js'
 import { createStriker } from './striker.js'
 import { createEnding, TRIP, endText } from './ending.js'
 import { createFace } from './face.js'
+import { createTaunts } from './taunts.js'
+import { createKeeperFace } from './keeper-face.js'
 import { createMedics } from './medics.js'
 import { createGift } from './gift.js'
 import { buildStadium, setupLook, ballTexture } from './stadium.js'
@@ -132,8 +134,9 @@ let faceWiggle = 0
 const _hp = V(), _q = new THREE.Quaternion()
 
 /* ---------- keeper: stocky, 1.8 m ---------- */
-const K = makeHuman({ scale: 0.9, arms: 1.06, build: { limb: 1.18, torso: 1.16, foot: 1.05 }, shoulders: 1.12, longSleeves: true, headY: 0.18, headR: 0.17, neckR: 0.055, number: '1', texFn, colors: { skin: 0xe0a27c, kit: 0x18a04f, kit2: 0xf4f1ea, shorts: 0x1c1f26, socks: 0x18a04f, boots: 0xf4f1ea, sole: 0x18a04f, gloves: 0xffc21a } })
-const keeperHeadReady = loadKeeperHead().then((h) => { h.scale.setScalar(0.98); K.j.head.add(h) })
+const K = makeHuman({ scale: 0.9, arms: 1.06, build: { limb: 1.18, torso: 1.16, foot: 1.05 }, shoulders: 1.12, longSleeves: true, headY: 0.18, headR: 0.17, neckR: 0.074, neckFit: [0.0774, 0.0813, 0.07], number: '1', texFn, colors: { skin: 0xe0a27c, kit: 0x18a04f, kit2: 0xf4f1ea, shorts: 0x1c1f26, socks: 0x18a04f, boots: 0xf4f1ea, sole: 0x18a04f, gloves: 0xffc21a } })
+const keeperHead = new THREE.Group(); K.j.head.add(keeperHead)
+const keeperHeadReady = loadKeeperHead().then((h) => { h.scale.setScalar(0.98); keeperHead.add(h) })
 const keeperHolder = new THREE.Group(); scene.add(keeperHolder)
 keeperHolder.add(K.root); K.root.position.y = -K.hipH // holder pivots at the pelvis
 const K_BASE = V(0, K.hipH, 0.35)
@@ -273,6 +276,8 @@ const ballS = { pos: SPOT.clone(), vel: V(), mode: 'rest', t: 0, prev: null }
 const keeper = { pos: K_BASE.clone(), roll: 0, mood: 'ready' }
 const keeperMotion = createKeeper({ R: K, holder: keeperHolder, state: keeper, base: K_BASE, halfW: HALF_W, onThud: () => { S.shake = Math.max(S.shake, 0.12) } })
 const player = { pos: V(), rotY: 0, pose: 'idle', t: 0 }
+const keeperFace = createKeeperFace(keeperHead)
+const taunts = createTaunts({ km: keeperMotion, R: K, scene, face: keeperFace, tone, noise, shake: (v) => { S.shake = Math.max(S.shake, v) } })
 const strikerMotion = createStriker({ R: P, ball: SPOT })
 
 const AIM_CAM = { pos: V(0, 2.35, 16.4), look: V(0, 1.15, 0) }
@@ -285,14 +290,17 @@ function camTo (pos, look, k = 3, cut = false) {
   if (cut) { camera.position.copy(pos); camLook.copy(look) }
 }
 
+// how good he is, round by round: a casual player scores with about 72, 70, 68, 64 and 61 % of his shots
 function skill () {
-  const r = S.round
+  const r = Math.min(S.round, 4), more = Math.max(0, S.round - 4)
+  const h = S.habit, n = h.length, side = n > 1 && Math.sign(h[n - 1]) === Math.sign(h[n - 2]) ? Math.sign(h[n - 1]) : 0 // twice to the same side: he expects a third
   return {
-    read: [0.25, 0.34, 0.42, 0.5, 0.45][Math.min(r, 4)] + Math.max(0, r - 4) * 0.07,
-    err: Math.max(0.45, 1.12 - r * 0.15), // metres of misread
-    reach: Math.min(3.3, 2.2 + r * 0.22), // metres the pelvis can travel
-    dive: Math.max(0.24, 0.4 - r * 0.03),
-    react: Math.max(0.04, 0.14 - r * 0.02),
+    read: [0.34, 0.38, 0.42, 0.46, 0.5][r] + Math.min(0.2, more * 0.05),
+    err: [1.0, 0.95, 0.88, 0.8, 0.74][r], // metres of misread
+    reach: [2.4, 2.5, 2.6, 2.7, 2.8][r] + Math.min(0.15, more * 0.05), // metres the pelvis can travel
+    dive: Math.max(0.24, 0.37 - r * 0.03),
+    react: Math.max(0.04, 0.12 - r * 0.02),
+    side,
   }
 }
 function roundText () { return ROUNDS[S.round] || TXT.prolongation(S.round - ROUNDS.length + 1) }
@@ -314,7 +322,7 @@ function updateHud () {
 /* ---------- flow ---------- */
 function startGame () {
   S.round = PARAMS.has('final') ? FINAL : 0
-  S.score = 0; S.goals = 0
+  S.score = 0; S.goals = 0; S.habit = []
   $('menu').classList.add('hidden'); $('hud').classList.remove('hidden'); $('muteBtn').classList.remove('hidden')
   $('modal').classList.add('hidden'); $('modal').classList.remove('ending')
   cinematic(false); heartbeat(false)
@@ -334,6 +342,7 @@ function startRound () {
 function resetKick () {
   ballS.pos.copy(SPOT); ballS.vel.set(0, 0, 0); ballS.mode = 'rest'; ball.rotation.set(0, 0, 0)
   keeper.mood = 'ready' // he walks back to the middle by himself
+  taunts.cancel()
   player.pose = 'idle'
   faceWiggle = 0
   S.outcome = null
@@ -424,6 +433,7 @@ function updateAimPreview () {
 let swipe = null
 canvas.addEventListener('pointerdown', (e) => {
   initAudio()
+  if (S.state === 'taunt' && S.st > 0.5) { hideBanner(); afterKick(); return }
   if (S.state !== 'aim') return
   e.preventDefault()
   swipe = { pts: [{ x: e.clientX, y: e.clientY, t: performance.now() }] }
@@ -488,7 +498,7 @@ function keeperDecide (lead) {
   const sh = S.shot
   ballS.from = SPOT.clone(); ballS.to = V(sh.tx, sh.ty, 0); ballS.ctrl = shotCtrl(sh.tx, sh.ty, sh.curve).ctrl
   const guess = decideSave(skill(), sh, K_BASE, K_FEET, K_HANDS, T + KICK_T, BALL_R, HALF_W)
-  sh.touch = guess.touch
+  sh.touch = guess.touch; S.habit.push(Math.abs(sh.tx) > 0.7 ? sh.tx : 0)
   sh.saveT = keeperMotion.shoot({ at: ballAt, dur: sh.dur }, verdict() === 'save', guess, lead, verdict())
 }
 
@@ -558,7 +568,16 @@ function outcome (type, extra = {}) {
   setState('after')
 }
 
+// after every shot he keeps out: a close look at what he thinks of you. Tap to skip
+function startTaunt () {
+  if (!taunts.play()) return false
+  setState('taunt'); cinematic(true); crowdTo(0.05, 1)
+  const [title, sub] = pick(TXT.provocations[taunts.name])
+  banner(title, { cls: 'red small low', sub })
+  return true
+}
 function afterKick () {
+  if (S.outcome !== 'goal' && S.state === 'after' && startTaunt()) return
   const goals = S.results.filter(Boolean).length
   const left = KICKS - S.results.length
   cinematic(false); crowdTo(0.07, 1)
@@ -655,8 +674,13 @@ function updatePlayer (dt) {
 const _look = V()
 function updateKeeper (dt) {
   // he watches the ball; in the ending, the man on the ground
-  if (keeper.mood === 'shock') P.j.hips.getWorldPosition(_look); else _look.copy(ballS.pos)
+  if (keeper.mood === 'shock') P.j.hips.getWorldPosition(_look); else _look.copy(taunts.busy ? camera.position : ballS.pos)
+  // you take your time? so does he
+  if (S.state === 'aim' && !swipe && !S.decisive && S.st > 7 && !taunts.busy && (S.st - 7) % 9 < dt) taunts.play()
   keeperMotion.update(dt, keeper.mood, _look)
+  taunts.update()
+  if (keeper.mood !== keeper.felt) { keeper.felt = keeper.mood; if (!taunts.busy) keeperFace.to(...({ happy: ['laugh', 0.2], beaten: ['rage', 0.15], relief: ['smug', 0.3], shock: ['shock', 0.15] }[keeper.mood] || ['neutral', 0.4])) }
+  keeperFace.update(dt)
 }
 
 function updateBall (dt) {
@@ -722,7 +746,12 @@ function updateCamera (dt) {
       camTo(cam, ballS.pos.clone().lerp(tgt, 0.35), 12)
     }
     else camTo(V(0.3, 2.3, 15.2), ballS.pos.clone().lerp(V(0, 1.1, 0), 0.6), 3)
+  } else if (st === 'taunt') {
+    if (taunts.shot(_ik1, _ik2)) camTo(_ik1, _ik2, 30, S.st === 0 || !S.tauntCut)
+    S.tauntCut = true
+    if (!taunts.busy || S.st > 9) { S.tauntCut = false; afterKick() }
   } else if (st === 'after') {
+    S.tauntCut = false
     const cutAt = S.outcome === 'goal' ? 0.45 : 0.7
     if (S.st > cutAt) {
       const first = !S.camCut; S.camCut = true
@@ -827,4 +856,4 @@ Promise.all([headReady, keeperHeadReady, texturesReady]).then(() => {
 }).catch((e) => { console.error(e); window.plFailed() })
 
 // test hooks
-window.__pl = { aimRing, aimPath, getSwipe: () => swipe, readSwipe, S, shoot, startGame, ballS, keeper, player, trip, TRIP, P, K, medics, camera, scene, renderer, THREE, camTo, legendHead, keeperMotion, strikerMotion, face, ending, medicsMotion, gift, step, startTrip, setState, resetKick, beginAim, quality, FINAL, stadium, setSharp }
+window.__pl = { aimRing, aimPath, getSwipe: () => swipe, readSwipe, S, shoot, startGame, ballS, keeper, player, trip, TRIP, P, K, medics, camera, scene, renderer, THREE, camTo, legendHead, keeperMotion, taunts, keeperFace, keeperHead, strikerMotion, face, ending, medicsMotion, gift, step, startTrip, setState, resetKick, beginAim, quality, FINAL, stadium, setSharp }
