@@ -9,7 +9,7 @@
     talk.busy                              somebody is speaking or about to
     talk.who                               who spoke last ('luapoz' | 'macwon'), null before the first bubble
 
-  react(kind, may, fast) → { title } | { lines: [[who, text], …] } | {}     see « L’esprit » in textes.js
+  react(kind, may, fast) → [[who, text], …] or null     see « L’esprit » in textes.js
 */
 import * as THREE from './lib/three.module.js'
 import { TXT, pick } from './textes.js'
@@ -66,12 +66,12 @@ export function createTalk ({ heads, camera }) {
   }
 }
 
-/** may = a bubble is allowed after this shot (game.js decides, so that the game keeps moving) */
+/** what is said on top of the announcement. may = a bubble is allowed after this shot (game.js decides, so that the game keeps moving) */
 export function react (kind, may, fast) {
   const d = TXT.tirs[kind], hard = TXT.patate[kind]
-  if (may && fast && hard?.length) return { lines: [['macwon', pick(hard)]] }
-  const said = may ? [...d.luapoz.map((t) => [['luapoz', t]]), ...d.macwon.map((t) => [['macwon', t]]), ...d.echanges.map(([a, b]) => [['luapoz', a], ['macwon', b]])] : []
-  if (said.length) { const list = spoken[kind] ||= said; return { lines: pick(list) } }
-  return Math.random() < 0.75 ? { title: pick(d.titres) } : {} // now and then the picture is enough
+  if (!may) return null
+  if (fast && hard?.length) return [['macwon', pick(hard)]]
+  const list = spoken[kind] ||= [...d.luapoz.map((t) => [['luapoz', t]]), ...d.macwon.map((t) => [['macwon', t]]), ...d.echanges.map(([a, b]) => [['luapoz', a], ['macwon', b]])]
+  return list.length ? pick(list) : null
 }
 const spoken = {} // the same list every time, so that pick() remembers what has been heard

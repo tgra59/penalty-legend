@@ -2,16 +2,17 @@
   textes.js — TOUS les textes du jeu. Pour changer une blague, c’est ici, et seulement ici.
 
   L’esprit
-    - Pas de petite ligne sous les titres. Un titre est seul, ou il n’y en a pas.
-    - Les blagues sont dites, dans une bulle, par Luapoz (il tutoie) ou El Macwon (il vouvoie).
-    - Le jeu d’abord : la plupart des tirs n’ont qu’un titre, ou rien. Une seule bulle (ou un échange) et une seule provocation
-      du gardien par tour, jamais sur deux tirs de suite, et rien de tout ça au premier tir. Réglages : « rhythm » dans game.js.
+    - Après chaque tir, une grande annonce : une seule ligne, drôle toute seule. Jamais de petite ligne dessous.
+    - En plus, de temps en temps, une bulle : Luapoz (il tutoie) ou El Macwon (il vouvoie), une fois l’annonce lue.
+      Une seule bulle (ou un échange) et une seule provocation du gardien par tour, jamais sur deux tirs de suite,
+      et rien de tout ça au premier tir. Réglages : « rhythm » dans game.js.
     - Comme elles sont rares, les bulles doivent toutes être bonnes : pas de réplique de remplissage.
 
   Mode d’emploi
     - Chaque texte est entre deux accents graves : `comme ceci`. Les apostrophes et les guillemets y sont permis.
     - Une liste [ … ] = plusieurs versions, tirées au sort ; toutes passent avant qu’une revienne. On peut en ajouter ou en
-      enlever, et même vider une liste de « tirs » : cette forme n’est alors plus utilisée. Garder la virgule à la fin de la ligne.
+      enlever, et même vider une liste de bulles ; garder au moins un titre partout. Garder la virgule à la fin de la ligne.
+    - Une annonce : 1 à 4 mots. La taille s’adapte toute seule, sur une ou deux lignes. Le plus court gagne.
     - Un échange s’écrit [`Luapoz dit`, `El Macwon répond`]. Une bulle : 40 signes au plus.
       Elle reste affichée le temps de la lire (réglage : tempsDeLecture dans bulles.js).
     - ${…} = un nombre rempli par le jeu : à garder tel quel. <b>…</b> = en jaune, <br> = à la ligne (écrans seulement).
@@ -54,15 +55,21 @@ const TEXTES = {
   // après la finale, sans fin
   prolongation: (n) => ({ nom: `PROLONGATION ${n}`, court: `PROLONGATION ${n}`, en: `en prolongation` }),
 
-  /* ---------- avant un tir décisif : en rouge en haut à gauche, et en grand la première fois du tour ---------- */
-  balleDeMatch: `BALLE DE MATCH`,
-  butObligatoire: `BUT OBLIGATOIRE`,
+  /* ---------- avant un tir décisif : Court = en rouge en haut à gauche ; les listes = en grand ---------- */
+  balleDeMatchCourt: `BALLE DE MATCH`,
+  butObligatoireCourt: `BUT OBLIGATOIRE`,
+  balleDeMatch: [`BALLE DE MATCH !`, `SILENCE !`, `RETENEZ VOTRE SOUFFLE !`],
+  butObligatoire: [`BUT OBLIGATOIRE !`, `INTERDIT DE RATER !`, `DERNIÈRE CHANCE !`],
   balleDeFinale: `Zidane me regarde.`, // bulle de Luapoz, avant le tir pour gagner la finale
 
   /* ---------- après un tir ---------- */
   tirs: {
     but: {
-      titres: [`BUT !`, `BUUUUUT !`, `GOLAZO !`],
+      titres: [`BUUUUUT !`, `GOLAZO !`, `EL MACWON CENSURÉ !`, `ADOPTÉ SANS VOTE !`, `GARDIEN, DÉMISSION !`, `TROU DANS LE BUDGET !`, `ZIDANE A SOURI !`, `ÇA, ÇA RUISSELLE !`, `IL L'A FAIT !`],
+      lucarne: [`PLEINE LUCARNE !`, `LUCARNE NETTOYÉE !`], // tout en haut, dans l’angle
+      courbe: [`QUELLE BANANE !`, `ENROULÉ, C'EST PESÉ !`], // tir enroulé
+      patate: [`MISSILE !`, `QUELLE PATATE !`], // balle très rapide
+      decisif: [`BUT DE LÉGENDE !`, `LE PEUPLE EXULTE !`, `BUUUUUUUUT !`],
       luapoz: [],
       macwon: [],
       echanges: [
@@ -72,22 +79,21 @@ const TEXTES = {
       ],
     },
     arret: {
-      titres: [`ARRÊTÉ !`, `NON.`],
+      titres: [`ARRÊTÉ !`, `MOTION REJETÉE !`, `TAXÉ !`, `CONFISQUÉ !`, `REFUSÉ PAR DÉCRET !`, `LE DÉBAT EST CLOS !`, `NON, C'EST NON !`],
       luapoz: [],
       macwon: [`Prélevé à la source.`],
       echanges: [[`Je voulais juste un but…`, `Traversez la rue.`]],
     },
-    poteau: { titres: [`POTEAU !`], luapoz: [], macwon: [], echanges: [[`Poteau !`, `Oui, un ami à moi.`]] },
-    barre: { titres: [`LA BARRE !`], luapoz: [], macwon: [], echanges: [] },
-    dessus: { titres: [`TROP HAUT !`], luapoz: [`Il va redescendre ?`], macwon: [], echanges: [] },
-    aCote: { titres: [`À CÔTÉ !`], luapoz: [], macwon: [`Je n'ai même pas bougé.`], echanges: [[`Le terrain penche !`, `À droite, oui.`]] },
+    poteau: { titres: [`POTEAU !`, `TOC, TOC, TOC !`, `POTEAU MACWONISTE !`], luapoz: [], macwon: [], echanges: [[`Poteau !`, `Oui, un ami à moi.`]] },
+    barre: { titres: [`LA BARRE !`, `BOÏÏÏNG !`], luapoz: [], macwon: [], echanges: [] },
+    dessus: { titres: [`TROP HAUT !`, `EN ORBITE !`, `PLUS HAUT QUE LA DETTE !`], luapoz: [`Il va redescendre ?`], macwon: [], echanges: [] },
+    aCote: { titres: [`À CÔTÉ !`, `SUR LE PARKING !`, `PARTI EN RTT !`, `HORS SUJET !`], luapoz: [], macwon: [`Je n'ai même pas bougé.`], echanges: [[`Le terrain penche !`, `À droite, oui.`]] },
   },
   // quand la balle part très vite, à la place des autres bulles : El Macwon, après avoir encaissé le but, ou après l’avoir arrêtée
   patate: {
     but: [`Putain, un vrai flashball, celle-là !`, `Bordel, sacrée patate…`],
     arret: [`Bordel, sacrée patate…`],
   },
-  butDecisif: `BUUUUUT !`,
   // sous le score, en haut à droite
   bonus: { lucarne: `LUCARNE +50`, courbe: `ENROULÉ +25`, decisif: `SANG-FROID +50` },
 

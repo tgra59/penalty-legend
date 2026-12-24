@@ -39,8 +39,9 @@ const STICK_DIVE = {
   lHip: [-0.1, 0, 0.12], lKnee: [0.15, 0, 0], rHip: [-0.5, 0, -0.12], rKnee: [0.9, 0, 0], lAnk: [0.6, 0, 0], rAnk: [0.6, 0, 0],
 }
 const STICK_LOW = [] // how far the diving body reaches below the pelvis, per 0.1 rad of roll
-// how well a shot is placed: 0 = around the middle, 1 = in one of the four corners. Halfway up beside the post is worth about half
-export const pocket = (x, y) => sm(1.5, 2.75, Math.abs(x)) * mix(0.45, 1, sm(0.3, 0.75, Math.abs(y - 1.15) / 1.15))
+// how well a shot is placed: 0 = around the middle, 1 = in a top corner. Along the ground beside the post is easier to swipe, so he watches
+// those more; halfway up is worth about a third
+export const pocket = (x, y) => sm(2.0, 3.1, Math.abs(x)) * mix(0.35, y > 1.15 ? 1 : 0.45, sm(0.4, 0.8, Math.abs(y - 1.15) / 1.15))
 export function decideSave (sk, sh, base, feet, hands, T, ballR, halfW) {
   let gx, gy
   const well = pocket(sh.tx, sh.ty), err = sk.err * mix(0.4, 1, well) // near him he hardly misjudges

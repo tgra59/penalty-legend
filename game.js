@@ -296,14 +296,14 @@ function camTo (pos, look, k = 3, cut = false) {
   if (cut) { camera.position.copy(pos); camLook.copy(look) }
 }
 
-// how good he is, round by round. Placement decides: around the middle 34, 23, 14, 11 and 8 % go in, hard into a top corner 78 down to 54 %,
-// into a bottom corner 85 down to 72 %; always the same corner is worse. Somebody who aims well gets to the present in about one game out of five
+// how good he is, round by round. Placement decides. Going in, first round to final: around the middle 20 to 7 %, hard into a top corner 69 to 41 %,
+// into a bottom corner 64 to 49 %; always the same corner is worse. Very precise players get to the present in about one game out of six
 function skill () {
   const r = Math.min(S.round, 4), more = Math.max(0, S.round - 4)
   const h = S.habit, n = h.length, side = n > 1 && Math.sign(h[n - 1]) === Math.sign(h[n - 2]) ? Math.sign(h[n - 1]) : 0 // twice to the same side: he expects a third
   return {
-    middle: [0.62, 0.76, 0.87, 0.91, 0.94][r], // how often he reads a shot around the middle…
-    read: [0.22, 0.27, 0.32, 0.37, 0.42][r] + Math.min(0.2, more * 0.05), // … and one into a corner (pocket() in keeper.js)
+    middle: [0.8, 0.86, 0.9, 0.93, 0.95][r], // how often he reads a shot around the middle…
+    read: [0.3, 0.36, 0.42, 0.48, 0.53][r] + Math.min(0.2, more * 0.05), // … and one into a corner (pocket() in keeper.js)
     err: [0.85, 0.81, 0.75, 0.68, 0.63][r], // metres of misread
     reach: [2.5, 2.6, 2.7, 2.8, 2.9][r] + Math.min(0.15, more * 0.05), // metres the pelvis can travel
     dive: Math.max(0.22, 0.33 - r * 0.03),
@@ -316,7 +316,7 @@ function roundText () { return ROUNDS[S.round] || TXT.prolongation(S.round - ROU
 function updateHud () {
   $('roundName').textContent = roundText().court
   $('score').textContent = S.score
-  $('tag').textContent = S.decisive === 'win' ? TXT.balleDeMatch : S.decisive === 'lose' ? TXT.butObligatoire : ''
+  $('tag').textContent = S.decisive === 'win' ? TXT.balleDeMatchCourt : S.decisive === 'lose' ? TXT.butObligatoireCourt : ''
   const dots = $('dots'); dots.innerHTML = ''
   for (let i = 0; i < KICKS; i++) {
     const d = document.createElement('i')
@@ -362,20 +362,21 @@ function resetKick () {
   S.tsTarget = 1
   updateHud()
 }
+const announceDecisive = () => banner(pick(S.decisive === 'win' ? TXT.balleDeMatch : TXT.butObligatoire), { cls: S.decisive === 'win' ? 'small low' : 'small red low' })
 function beginAim () {
   const theMoment = S.round === FINAL && S.decisive === 'win'
-  if (S.decisive && (theMoment || !S.rhythm.tense)) { // the big build-up once a round; after that only the heartbeat
+  if (S.decisive && (theMoment || !S.rhythm.tense)) { // the big build-up once a round; after that the announcement and the heartbeat, without the wait
     S.rhythm.tense = true
     setState('tension')
     cinematic(true)
     heartbeat(true, 850)
     crowdTo(0.015, 1.2)
     if (theMoment) talk.play([['luapoz', TXT.balleDeFinale, { wait: 0.35 }]])
-    else banner(S.decisive === 'win' ? TXT.balleDeMatch : TXT.butObligatoire, { cls: S.decisive === 'win' ? 'small low' : 'small red low' })
+    else announceDecisive()
   } else {
     setState('aim')
     camTo(AIM_CAM.pos, AIM_CAM.look, 3)
-    if (S.decisive) { heartbeat(true, 850); crowdTo(0.015, 1.2) }
+    if (S.decisive) { announceDecisive(); heartbeat(true, 850); crowdTo(0.015, 1.2) }
   }
 }
 
@@ -528,17 +529,18 @@ function resolveShot () {
 }
 
 const FAST = 0.85 // from this power on, somebody may remark on it
-// Pace: one bubble (or exchange) and one gesture of the keeper a round at most, never after two shots in a row, nothing after the
+// Every shot gets its announcement. On top of that, one bubble (or exchange) and one gesture of the keeper a round at most, never after two shots in a row, nothing after the
 // first shot; and in the first round he keeps his gestures to himself until the second miss
-function comment (kind, fast) {
+function comment (kind, fast, extra = {}) {
   const r = S.rhythm, calm = S.kick > 0 && S.kick - r.last > 1, misses = S.results.filter((v) => v === false).length
   r.taunt = calm && kind !== 'but' && !r.taunts && misses >= (S.round ? 1 : 2) && (r.talks > 0 || Math.random() < 0.5)
-  const { title, lines } = react(kind, calm && !r.taunt && !r.talks && (fast || Math.random() < 0.6), fast)
+  const d = TXT.tirs[kind], goal = kind === 'but'
+  const lines = react(kind, calm && !S.decisive && !r.taunt && !r.talks && (fast || Math.random() < 0.6), fast)
+  banner(pick(goal ? (S.decisive && d.decisif) || (extra.topBins && d.lucarne) || (extra.banana && d.courbe) || (fast && Math.random() < 0.5 && d.patate) || d.titres : d.titres), { cls: goal ? '' : kind === 'arret' ? 'red' : 'red small' })
   if (r.taunt) { r.taunts++; r.last = S.kick }
   if (lines) { r.talks++; r.last = S.kick }
-  if (title) banner(title, { cls: kind === 'but' ? '' : 'red small' })
   if (!lines) return
-  const wait = kind === 'but' ? (lines[0][0] === 'macwon' ? 1.9 : 0.9) : 0.85 // his silence lasts a little longer when he has just been beaten
+  const wait = 1.85 // once the announcement has been read
   talk.play(lines.map(([who, text], i) => [who, text, { ...(i ? {} : { wait }), on: () => { if (who === 'macwon' && lines.length > 1) keeperFace.to('smug', 0.2) } }]))
 }
 
@@ -563,7 +565,7 @@ function outcome (type, extra = {}) {
     keeper.mood = 'beaten'
     player.pose = 'celebrate'
     strikerMotion.celebrate({ big: S.decisive || extra.topBins, early: S.kick < 2 })
-    if (S.decisive) { S.rhythm.taunt = false; banner(TXT.butDecisif) } else comment('but', fast)
+    comment('but', fast, extra)
   } else {
     S.results[S.kick] = false
     player.pose = 'sad'
