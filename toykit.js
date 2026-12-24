@@ -215,7 +215,7 @@ export function toyMaterial (o = {}) {
     if (kit) {
       Object.assign(sh.uniforms, { kitMap: { value: kit.map }, kitArm: { value: kit.arm } })
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 kit; varying vec4 vKit;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvKit = kit;')
-      sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nkitRough = vFin.y; kitCloth = 1.; if (vKit.w > 2.5) neckColor(diffuseColor.rgb); else if (vKit.w > .5) kitColor(diffuseColor.rgb);')
+      sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nkitRough = vFin.y; kitCloth = 1.; vec3 kitC = diffuseColor.rgb; if (vKit.w > 2.5) neckColor(kitC); else if (vKit.w > .5) kitColor(kitC); diffuseColor.rgb = kitC;')
         .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * kitGlow * toyAo;')
         .replace('float f = clothFold(vRest) * vCloth.w;', 'float f = clothFold(vRest) * vCloth.w * kitCloth;')
     }

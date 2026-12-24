@@ -13,30 +13,57 @@
 <link rel="icon" href="assets/icon-192.png">
 <title>Luapoz et la France de Zidane</title>
 <link rel="stylesheet" href="style.css">
-<link rel="modulepreload" href="lib/three.module.js">
-<link rel="modulepreload" href="lib/three.core.js">
-<link rel="modulepreload" href="game.js">
-<link rel="modulepreload" href="textes.js">
-<link rel="modulepreload" href="rig.js">
-<link rel="modulepreload" href="body.js">
-<link rel="modulepreload" href="toykit.js">
-<link rel="modulepreload" href="keeper.js">
-<link rel="modulepreload" href="striker.js">
-<link rel="modulepreload" href="ending.js">
-<link rel="modulepreload" href="medics.js">
-<link rel="modulepreload" href="gift.js">
-<link rel="modulepreload" href="gift-props.js">
-<link rel="modulepreload" href="face.js">
-<link rel="modulepreload" href="toyhead.js">
-<link rel="modulepreload" href="stadium.js">
-<link rel="modulepreload" href="turf.js">
-<link rel="modulepreload" href="goal.js">
-<link rel="modulepreload" href="backdrop.js">
-<link rel="preload" href="assets/head.bin" as="fetch" crossorigin>
-<link rel="preload" href="assets/head-face.jpg" as="image" crossorigin>
-<link rel="preload" href="assets/grass.webp" as="image" crossorigin>
+<script>
+// iPhone: the game is only played from the home screen, so the browser shows how to install it and loads nothing else.
+// ?web at the end of the address skips this (for testing).
+var IPHONE = /iPhone|iPod/.test(navigator.userAgent), APP = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches
+var INSTALL = IPHONE && !APP && !/[?&]web\b/.test(location.search)
+if (INSTALL) document.documentElement.className = 'install'
+else {
+  var link = function (rel, href, as) { var l = document.createElement('link'); l.rel = rel; l.href = href; if (as) { l.as = as; l.crossOrigin = '' } document.head.appendChild(l) };
+  ['lib/three.module.js', 'lib/three.core.js', 'game.js', 'textes.js', 'rig.js', 'body.js', 'toykit.js', 'keeper.js', 'striker.js', 'ending.js', 'medics.js', 'gift.js', 'gift-props.js', 'face.js', 'toyhead.js', 'stadium.js', 'turf.js', 'goal.js', 'backdrop.js'].forEach(function (m) { link('modulepreload', m) });
+  [['assets/head.bin', 'fetch'], ['assets/head-face.jpg', 'image'], ['assets/grass.webp', 'image']].forEach(function (p) { link('preload', p[0], p[1]) })
+}
+</script>
 </head>
 <body>
+<div id="install" role="main">
+  <img src="assets/icon-180.png" alt="" width="84" height="84">
+  <h1 class="titre" aria-label="Luapoz et la France de Zidane"><b>LUAPOZ</b><i aria-hidden="true"></i><span>ET LA FRANCE DE ZIDANE</span></h1>
+  <h2 id="insTitle"></h2>
+  <ol id="insSteps"></ol>
+  <p id="insEnd"></p>
+  <button id="insCopy" class="hidden"></button>
+  <div id="insArrow" class="hidden" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v17M5 13l7 7 7-7"/></svg></div>
+</div>
+<script>
+// the steps follow the Safari version, because Apple keeps moving the Share button (checked on iOS 27)
+if (INSTALL) (function () {
+  var $ = function (id) { return document.getElementById(id) }, ua = navigator.userAgent
+  var icon = {'menu': '<path d="M4 6h16M4 12h16M4 18h10"/>', 'dots': '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="4"/>', 'share': '<path d="M8 9H6.5A1.5 1.5 0 0 0 5 10.500v9A1.500 1.500 0 0 0 6.500 21h11a1.500 1.500 0 0 0 1.500-1.500v-9A1.500 1.500 0 0 0 17.500 9H16M12 15V3M8.500 6.500 12 3l3.500 3.500"/>', 'down': '<path d="m5 9 7 7 7-7"/>', 'plus': '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8.500v7M8.500 12h7"/>'}
+  var pic = function (n) { return '<span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true">' + icon[n] + '</svg></span>' }
+  var v = +(ua.match(/Version\/(\d+)/) || [])[1] || 0, safari = v && /Safari\//.test(ua) && !/CriOS|FxiOS|EdgiOS|GSA|OPT\/|DuckDuckGo|FBA[NV]|Instagram|Snapchat|musical_ly|Bytedance|Line\//.test(ua)
+  var home = pic('plus') + '<span>Touche <b>Sur l’écran d’accueil</b></span>', add = '<em>OK</em><span>Touche <b>Ajouter</b>, en haut à droite</span>', steps
+  if (!safari) {
+    $('insTitle').textContent = 'Ouvre-moi dans Safari'
+    steps = ['<span>Copie le lien ci-dessous</span>', '<span>Ouvre <b>Safari</b></span>', '<span>Colle le lien dans la barre d’adresse</span>']
+    var b = $('insCopy'), url = location.origin + location.pathname; b.classList.remove('hidden'); b.textContent = 'COPIER LE LIEN'
+    b.onclick = function () {
+      var ok = function () { b.textContent = 'COPIÉ !' }, old = function () { var i = document.createElement('input'); i.value = url; document.body.appendChild(i); i.select(); i.setSelectionRange(0, 999); if (document.execCommand('copy')) ok(); else b.textContent = url.replace('https://', ''); i.remove() }
+      if (navigator.clipboard) navigator.clipboard.writeText(url).then(ok, old); else old()
+    }
+  } else {
+    $('insTitle').textContent = 'Installe le jeu pour jouer'
+    $('insEnd').innerHTML = 'Puis ouvre <b>Luapoz</b> depuis ton écran d’accueil.'
+    var share = pic('share') + '<span>Touche <b>Partager</b></span>'
+    if (v >= 27) steps = [pic('menu') + '<span>Touche ce bouton, à gauche de l’adresse</span>', share, pic('down') + '<span>Touche la flèche, à droite</span>', home, add]
+    else if (v === 26) steps = [pic('dots') + '<span>Touche ce bouton, à côté de l’adresse</span>', share, pic('down') + '<span>Touche la flèche, ou fais défiler</span>', home, add]
+    else steps = [pic('share') + '<span>Touche ce bouton, en bas de l’écran</span>', pic('down') + '<span>Fais défiler vers le bas</span>', home, add]
+    if (v !== 26) { $('insArrow').classList.remove('hidden'); $('insArrow').style.left = v >= 27 ? '28.5%' : '50%' }
+  }
+  $('insSteps').innerHTML = steps.map(function (t) { return '<li>' + t + '</li>' }).join('')
+})()
+</script>
 <div id="loader">
   <h1 class="titre" aria-label="Luapoz et la France de Zidane"><b>LUAPOZ</b><i aria-hidden="true"></i><span>ET LA FRANCE DE ZIDANE</span></h1>
   <div class="pitch" id="loadBar" role="progressbar" aria-label="Chargement" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
@@ -58,7 +85,7 @@
 </div>
 <script>
 // loading screen: follows the real downloads; game.js calls plReady() once the first pictures are drawn
-(function () {
+if (!INSTALL) (function () {
   var $ = function (id) { return document.getElementById(id) }
   // rough download sizes in KB; everything else counts as 10
   var size = { 'three.core.js': 370, 'three.module.js': 170, 'head.bin': 1150, 'face.png': 700, 'grass.webp': 350, 'head-face.jpg': 200, 'icon-192.png': 0, 'icon-180.png': 0 }
@@ -66,15 +93,13 @@
   // les phrases de chargement (les autres textes sont dans textes.js) : apostrophe courbe ’ obligatoire
   var lines = [
     'Gonflage du ballon… à la bouche.',
-    'On réveille le gardien. Il était en RTT.',
-    'Livraison de Luapoz, en deux colis…',
-    'Repassage du numéro 10. Faux pli assumé.',
-    'Déneigement du terrain à la petite cuillère…',
-    'Équipe de France contactée. Elle a raccroché.',
-    'Échauffement de Luapoz… Il est déjà essoufflé.',
-    'Recherche du talent de Luapoz… 0 résultat.',
-    'Le ballon demande une protection policière.',
-    'Zidane est prévenu. On ne parle plus, on se tient droit.',
+    'Réveil du gardien…',
+    'Repassage du numéro 10…',
+    'Déneigement à la petite cuillère…',
+    'Appel aux Bleus… Raccroché.',
+    'Recherche du talent… 0 résultat.',
+    'Échauffement… Déjà essoufflé.',
+    'Zidane est prévenu.',
   ]
   function count (list) {
     list.forEach(function (e) {
@@ -95,21 +120,25 @@
     shown = Math.max(shown, real, Math.min(shown + 0.004, real + 0.12, 0.95)); draw()
   }, 120)
   var n = 0, talk = setInterval(function () { $('loadText').textContent = lines[++n % lines.length] }, 1700)
-  var slow = setTimeout(function () { clearInterval(talk); $('loadText').textContent = 'Connexion lente. On dirait Luapoz en défense.' }, 25000)
+  var slow = setTimeout(function () { clearInterval(talk); $('loadText').textContent = 'Connexion lente. Comme Luapoz.' }, 25000)
   function stop () { clearInterval(tick); clearInterval(talk); clearTimeout(slow) }
   window.plReady = function () {
     if (done) return
-    done = true; stop(); shown = 1; draw()
+    done = true; stop(); shown = 1; draw(); try { sessionStorage.removeItem('pl_tries') } catch (e) {}
     setTimeout(function () { $('loader').classList.add('gone') }, 260)
     setTimeout(function () { $('loader').remove() }, 900)
   }
   window.plFailed = function () {
     if (done) return
     done = true; stop()
-    $('loader').classList.add('failed'); $('loadText').textContent = 'Chargement raté. Vérifie ta connexion. Luapoz, lui, accuse la pelouse.'
-    $('loadRetry').classList.remove('hidden'); $('loadRetry').onclick = function () { location.reload() }
+    // one lost file is enough to stop the game: try again twice by itself before asking
+    var tries = 9; try { tries = +sessionStorage.getItem('pl_tries') || 0; sessionStorage.setItem('pl_tries', tries + 1) } catch (e) {}
+    if (tries < 2) { $('loadText').textContent = 'Deuxième essai…'; setTimeout(function () { location.reload() }, 900); return }
+    $('loader').classList.add('failed'); $('loadText').textContent = 'Chargement raté. Vérifie ta connexion.'
+    $('loadRetry').classList.remove('hidden'); $('loadRetry').onclick = function () { try { sessionStorage.removeItem('pl_tries') } catch (e) {} location.reload() }
   }
-  addEventListener('error', function () { window.plFailed() }) // an error while the game starts up
+  // an error while the game starts up; Safari and extensions also report errors of their own, without a file name: not ours
+  addEventListener('error', function (e) { if (e.filename && e.filename.indexOf(location.origin) === 0) window.plFailed() })
 })()
 </script>
 <canvas id="c"></canvas>
@@ -146,9 +175,9 @@
 
 <button id="muteBtn" class="hidden" data-aria="menu.son">🔊</button>
 
-<script type="module" src="game.js" onerror="plFailed()"></script>
 <script>
-if ('serviceWorker' in navigator) {
+if (!INSTALL) { var g = document.createElement('script'); g.type = 'module'; g.src = 'game.js'; g.onerror = function () { plFailed() }; document.body.appendChild(g) }
+if (!INSTALL && 'serviceWorker' in navigator) {
   addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}))
 }
 </script>

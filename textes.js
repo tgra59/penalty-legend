@@ -5,7 +5,7 @@
     - Chaque texte est entre deux accents graves : `comme ceci`. Les apostrophes et les guillemets y sont permis.
     - Une liste [ … ] = plusieurs versions, tirées au sort, jamais deux fois la même de suite. On peut en ajouter ou en
       enlever (en garder au moins une). Ne pas oublier la virgule à la fin de la ligne.
-    - Une affiche s’écrit [`GROS TITRE`, `petite ligne dessous`]. Titre : 1 à 4 mots. Petite ligne : 40 signes au plus.
+    - Une affiche s’écrit [`GROS TITRE`, `petite ligne dessous`]. Titre : 1 à 4 mots. Petite ligne : 25 signes, pas plus. Le plus court gagne.
       La taille du titre s’adapte toute seule, sur une ou deux lignes. La petite ligne passe seule en majuscules.
     - ${…} = un nombre rempli par le jeu : à garder tel quel. <b>…</b> = en jaune, <br> = à la ligne (écrans seulement).
     - Les espaces fines avant ! ? ; : et dans « » se mettent toutes seules : taper une espace normale.
@@ -13,69 +13,71 @@
   Surprise à préserver : avant « la chute », aucune allusion aux chevilles, aux entorses, aux béquilles, aux soins
   ni au risque de glisser. Ça vaut pour les panneaux, visibles dès le menu, et pour l’écran de chargement.
 
-  Trois endroits à part, car lus avant ce fichier :
+  Quatre endroits à part, car lus avant ce fichier :
     - l’écran de chargement et le titre LUAPOZ : index.html
     - le nom sous l’icône du téléphone : index.html (apple-mobile-web-app-title) et manifest.json
+    - le guide d’installation iPhone : index.html
     - les inscriptions du maillot : body.js
+    - la scène du cadeau : tout en haut de gift.js
 */
 const TEXTES = {
 
   /* ---------- menu ---------- */
   menu: {
-    regle: `Cinq tirs, trois buts, et tu passes. Même toi.`,
-    commandes: `Trace ton tir vers le haut, du bout du doigt.<br><b>Un seul doigt suffit. Reste humble.</b><br>Plus c'est long, plus ça monte.<br>Plus c'est vif, plus ça cogne.<br>De biais, ça part sur le côté.<br>En courbe, ça s'enroule.`,
+    regle: `5 tirs. 3 buts. Tu passes.`,
+    commandes: `Trace ton tir du bout du doigt.<br>Long : haut. Vif : fort. Courbé : enroulé.`,
     jouer: `JOUER, HÉLAS`,
-    record: `RECORD DU VILLAGE`,
+    record: `RECORD`,
     portrait: `Portrait officiel de Luapoz`, // lu à voix haute par les téléphones, jamais affiché
     son: `Couper ou remettre le son`, // idem
   },
 
   /* ---------- pendant le match ---------- */
-  aide: `PARS DU BALLON ET TRACE VERS LE HAUT`,
+  aide: `TRACE VERS LE HAUT`,
   balleDeMatchCourt: `BALLE DE MATCH`, // en rouge, en haut à gauche
   butObligatoireCourt: `BUT OBLIGATOIRE`,
 
   // nom : l’affiche ; court : en haut à gauche ; en : « Sorti en… » ; sous : la petite ligne de l’affiche
   tours: [
-    { nom: `PHASE DE POULES`, court: `POULES`, en: `en phase de poules`, sous: `3 buts sur 5. Les poules sont favorites` },
-    { nom: `HUITIÈME DE FINALE`, court: `HUITIÈME`, en: `en huitième`, sous: `Luapoz qualifié : une enquête est ouverte` },
-    { nom: `QUART DE FINALE`, court: `QUART`, en: `en quart`, sous: `La Fédération présente ses excuses` },
-    { nom: `DEMI-FINALE`, court: `DEMI`, en: `en demi`, sous: `La France retient un fou rire` },
+    { nom: `PHASE DE POULES`, court: `POULES`, en: `en phase de poules`, sous: `3 buts sur 5` },
+    { nom: `HUITIÈME DE FINALE`, court: `HUITIÈME`, en: `en huitième`, sous: `Une enquête est ouverte` },
+    { nom: `QUART DE FINALE`, court: `QUART`, en: `en quart`, sous: `La Fédération s'excuse` },
+    { nom: `DEMI-FINALE`, court: `DEMI`, en: `en demi`, sous: `La France pouffe` },
     { nom: `LA FINALE`, court: `LA FINALE`, en: `en finale`, sous: `Zidane a annulé son dîner` },
   ],
   // après la finale, sans fin
-  prolongation: (n) => ({ nom: `PROLONGATION ${n}`, court: `PROLONGATION ${n}`, en: `en prolongation`, sous: `Le car est reparti. On continue` }),
+  prolongation: (n) => ({ nom: `PROLONGATION ${n}`, court: `PROLONGATION ${n}`, en: `en prolongation`, sous: `Le car est reparti` }),
 
   /* ---------- avant un tir décisif ---------- */
   balleDeMatch: [
     [`BALLE DE MATCH…`, `inchallah`],
-    [`SILENCE !`, `Un artiste va tenter quelque chose`],
-    [`À UN BUT DU BONHEUR`, `Le maire a déjà préparé un discours`],
-    [`RETENEZ VOTRE SOUFFLE`, `Surtout vous, au troisième rang`],
+    [`SILENCE !`, `L'artiste travaille`],
+    [`À UN BUT DU BONHEUR`, `Le maire relit son discours`],
+    [`RETENEZ VOTRE SOUFFLE`, `Surtout au troisième rang`],
   ],
   // le tir pour gagner la finale (celui où il marche sur le ballon)
   balleDeFinale: [
-    [`LE BUT D'UNE VIE`, `Le préfet a mis sa belle cravate`],
-    [`BALLE DE FINALE`, `Zidane s'est levé de son fauteuil`],
+    [`LE BUT D'UNE VIE`, `Le préfet est ému`],
+    [`BALLE DE FINALE`, `Zidane s'est levé`],
   ],
   butObligatoire: [
-    [`BUT OBLIGATOIRE`, `Le communiqué de défaite est déjà prêt`],
-    [`INTERDIT DE RATER`, `Arrêté municipal du 25 décembre`],
-    [`DERNIÈRE CHANCE`, `Le chauffeur du car a mis le contact`],
+    [`BUT OBLIGATOIRE`, `Arrêté municipal`],
+    [`INTERDIT DE RATER`, `Merci d'avance`],
+    [`DERNIÈRE CHANCE`, `Le car démarre`],
   ],
 
   /* ---------- but ! (s’il y a un bonus, il remplace la petite ligne) ---------- */
   but: [
-    [`BUUUUT !`, `Le gardien demande la vidéo`],
-    [`BUT. SI, SI !`, `La rédaction a vérifié deux fois`],
-    [`IL L'A FAIT !`, `Et volontairement, selon ses proches`],
-    [`OH PUNAISE !`, `Le plus surpris, c'est lui`],
-    [`ALERTE AU BUT !`, `Restez chez vous, ça peut recommencer`],
-    [`C'EST DU GRAND !`, `Deux mètres, pour être précis`],
-    [`PLEINE CAGE !`, `Il visait le corner, mais bravo`],
-    [`C'EST DEDANS !`, `Nos experts cherchent une explication`],
-    [`ZIDANE A SOURI`, `Un quart de seconde. On a les images`],
-    [`IMPARABLE !`, `Sauf par quelqu'un de réveillé`],
+    [`BUUUUT !`, `Le gardien veut la vidéo`],
+    [`BUT. SI, SI !`, `Vérifié deux fois`],
+    [`IL L'A FAIT !`, `Et volontairement`],
+    [`OH PUNAISE !`, `Lui aussi est surpris`],
+    [`ALERTE AU BUT !`, `Restez chez vous`],
+    [`C'EST DU GRAND !`, `Deux mètres, même`],
+    [`PLEINE CAGE !`, `Il visait le corner`],
+    [`C'EST DEDANS !`, `Nos experts cherchent`],
+    [`ZIDANE A SOURI`, `On a les images`],
+    [`IMPARABLE !`, `Enfin, presque`],
   ],
   bonus: {
     lucarne: (n) => `LUCARNE NETTOYÉE +${n}`, // tout en haut, dans l’angle
@@ -85,77 +87,76 @@ const TEXTES = {
 
   /* ---------- raté ---------- */
   arret: [
-    [`ARRÊTÉ !`, `Par un homme en bonnet. En bonnet`],
-    [`LE BARBU DIT NON`, `Pas de cadeau cette année`],
-    [`RECALÉ !`, `Le ballon n'était pas sur la liste`],
-    [`PASSE AU GARDIEN`, `Précise, généreuse, inutile`],
-    [`CAPTÉ !`, `D'une main. L'autre tenait le journal`],
-    [`COLIS LIVRÉ !`, `En main propre, contre signature`],
+    [`ARRÊTÉ !`, `Par un bonnet`],
+    [`LE BARBU DIT NON`, `Pas de cadeau`],
+    [`RECALÉ !`, `Pas sur la liste`],
+    [`PASSE AU GARDIEN`, `Très généreuse`],
+    [`CAPTÉ !`, `Sans lâcher son journal`],
+    [`COLIS LIVRÉ !`, `Contre signature`],
     [`NON.`, `Signé : le gardien`],
   ],
   poteau: [
-    [`POTEAU !`, `Le seul partenaire qu'il ait trouvé`],
+    [`POTEAU !`, `Son seul partenaire`],
     [`POTEAU RENTRANT ?`, `Ah, non`],
-    [`TOC, TOC !`, `Qui est là ? Pas le but`],
-    [`EN PLEIN BOIS !`, `Le menuisier est en route`],
+    [`TOC, TOC !`, `Personne`],
   ],
   barre: [
-    [`LA BARRE !`, `Elle n'avait rien demandé`],
-    [`TRANSVERSALE !`, `Un mot bien long pour dire raté`],
+    [`LA BARRE !`, `Elle n'avait rien fait`],
+    [`TRANSVERSALE !`, `En français : raté`],
     [`BOÏÏÏNG !`, `Saint-Frusquin croit qu'il est midi`],
-    [`ÇA COGNE EN HAUT !`, `L'histoire de sa vie, à deux mètres`],
+    [`ÇA COGNE EN HAUT !`, `L'histoire de sa vie`],
   ],
   dessus: [
     [`TROP HAUT !`, `Même pour lui`],
-    [`PAR-DESSUS !`, `Un renne a été touché. Il va bien`],
-    [`EN ORBITE !`, `Retour du ballon prévu à Pâques`],
-    [`DANS LES NUAGES !`, `La tour de contrôle demande qui c'est`],
+    [`PAR-DESSUS !`, `Un renne touché. Il va bien`],
+    [`EN ORBITE !`, `Retour prévu à Pâques`],
+    [`DANS LES NUAGES !`, `La tour demande qui c'est`],
   ],
   aCote: [
-    [`À CÔTÉ !`, `Le but n'a pourtant pas bougé`],
-    [`DEHORS !`, `Un pigeon a porté plainte`],
-    [`PRESQUE !`, `Presque quoi, on ne sait pas`],
-    [`C'EST LE PARKING !`, `La voiture beige, elle est à vous ?`],
+    [`À CÔTÉ !`, `Le but n'a pas bougé`],
+    [`DEHORS !`, `Un pigeon porte plainte`],
+    [`PRESQUE !`, `Non, même pas`],
+    [`C'EST LE PARKING !`, `La beige, c'est à vous ?`],
   ],
 
   /* ---------- écran : tour gagné ---------- */
   gagne: [
-    { titre: `ÇA PASSE !`, texte: `Personne ne comprend, et surtout pas Luapoz.` },
-    { titre: `QUALIFIÉ !`, texte: `À Saint-Frusquin, le maire a ouvert le mousseux et fermé l'école.` },
-    { titre: `IL A OSÉ`, texte: `La Fédération parle d'un « incident technique » et promet que ça ne se reproduira pas.` },
+    { titre: `ÇA PASSE !`, texte: `Personne ne comprend.` },
+    { titre: `QUALIFIÉ !`, texte: `Le maire a fermé l'école.` },
+    { titre: `IL A OSÉ`, texte: `La Fédération parle d'un incident technique.` },
   ],
   resultat: (pour, contre, score) => `Victoire <b>${pour} à ${contre}</b> · Score <b>${score}</b>`,
-  sansFaute: (n) => `Sans-faute <b>+${n}</b>. L'antidopage arrive.`,
-  avantFinale: `Et maintenant, <b>LA FINALE</b>. Prévenez la famille.`,
+  sansFaute: (n) => `Sans-faute <b>+${n}</b>`,
+  avantFinale: `Et maintenant, <b>LA FINALE</b>.`,
   suivant: `TOUR SUIVANT`,
   versFinale: `EN FINALE !`,
 
   /* ---------- écran : éliminé ---------- */
   perdu: [
-    { titre: `ÉLIMINÉ`, texte: `Ça aurait pu. Mais non. Nos experts pointent un léger manque de football.` },
-    { titre: `COMMUNIQUÉ`, texte: `La Fédération ne connaît aucun Luapoz, n'en a jamais connu et souhaite bon courage à sa famille.` },
-    { titre: `RETOUR EN CAR`, texte: `Luapoz voyage assis. Ses jambes voyagent en soute.` },
-    { titre: `FLASH SPÉCIAL`, texte: `Saint-Frusquin : une cellule psychologique est ouverte. Pour le ballon.` },
-    { titre: `L'AVIS DE L'EXPERT`, texte: `« C'est un grand joueur. Deux mètres. Pour le reste, je n'ai pas de données. »` },
-    { titre: `RESTONS DIGNES`, texte: `Zidane a tout vu. Il a eu l'immense élégance de ne rien dire.` },
-    { titre: `BONNE NOUVELLE`, texte: `La coiffure est intacte. C'est tout le reste qui inquiète.` },
+    { titre: `ÉLIMINÉ`, texte: `Léger manque de football.` },
+    { titre: `COMMUNIQUÉ`, texte: `La Fédération ne connaît aucun Luapoz.` },
+    { titre: `RETOUR EN CAR`, texte: `Ses jambes voyagent en soute.` },
+    { titre: `FLASH SPÉCIAL`, texte: `Soutien psychologique ouvert. Pour le ballon.` },
+    { titre: `L'AVIS DE L'EXPERT`, texte: `« Il est grand. »` },
+    { titre: `RESTONS DIGNES`, texte: `Zidane a tout vu. Il n'a rien dit.` },
+    { titre: `BONNE NOUVELLE`, texte: `La coiffure est intacte.` },
   ],
-  bilan: (en, buts, score, record) => `Sorti <b>${en}</b><br>Buts <b>${buts}</b> · Score <b>${score}</b><br>Record du village <b>${record}</b>`,
-  rejouer: `REJOUER QUAND MÊME`,
+  bilan: (en, buts, score, record) => `Sorti <b>${en}</b><br>Buts <b>${buts}</b> · Score <b>${score}</b><br>Record <b>${record}</b>`,
+  rejouer: `REJOUER`,
 
   /* ---------- la chute ---------- */
   chute: {
     ballon: [`TIENS, UN BALLON…`, ``], // il pose le pied dessus
-    cheville: [`CROUIC !`, `Ceci était une cheville`], // elle se détend comme un ressort
-    cri: [`AAAAAÏE !`, `Entendu jusqu'à Saint-Frusquin`],
-    secours: [`LES SECOURS !`, `Diplôme en cours de validation`], // les deux brancardiers arrivent
-    mauvaisPied: [`PAS CELUI-LÀ !`, `Il en avait pourtant un autre`], // ils attrapent la cheville blessée
+    cheville: [`CROUIC !`, `C'était une cheville`], // elle se détend comme un ressort
+    cri: [`AAAAAÏE !`, `Entendu à Saint-Frusquin`],
+    secours: [`LES SECOURS !`, `Diplôme en cours`], // les deux brancardiers arrivent
+    mauvaisPied: [`PAS CELUI-LÀ !`, ``], // ils attrapent la cheville blessée
   },
 
   /* ---------- écran de fin, après le cadeau ---------- */
   fin: {
     titre: `ENTORSE NATIONALE`,
-    texte: (buts, score) => `<b>Communiqué médical n° 10</b><br>Ça aurait pu, mais non, car tu es un sous-doué du foot qui se fait des entorses en glissant sur les balles.<br><br>Ballon : il va bien.<br>Cheville : format pastèque.<br>Talent : état stable, hélas.<br>Traitement : glace, repos, vin chaud.<br><br>Buts <b>${buts}</b> · Score <b>${score}</b><br><b>Joyeux Noël, Luapoz !</b>`,
+    texte: (buts, score) => `Ça aurait pu, mais non, car tu es un sous-doué du foot qui se fait des entorses en glissant sur les balles.<br><br>Cheville : pastèque.<br>Talent : stable, hélas.<br><br>Buts <b>${buts}</b> · Score <b>${score}</b>`,
     rejouer: `REJOUER EN BOITANT`,
   },
 

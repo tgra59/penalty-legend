@@ -63,7 +63,7 @@ function watchSpeed (ms) {
   if (avg > 22 && quality.level < SHARP.length - 1) { quality.before = avg; setSharp(quality.level + 1) }
 }
 function resize () {
-  W = window.innerWidth; H = window.innerHeight
+  W = window.innerWidth; H = document.body.clientHeight || window.innerHeight
   renderer.setSize(W, H, false)
   const dpr = Math.min(window.devicePixelRatio || 1, 2)
   fx.width = W * dpr; fx.height = H * dpr; fxc.setTransform(dpr, 0, 0, dpr, 0, 0)

@@ -12,6 +12,9 @@ html, body {
   touch-action: none;
   overscroll-behavior: none;
 }
+/* installed on an iPhone, the page is as much too short as the status bar is high: the body takes the whole screen, and
+   (because of the transform) everything that is fixed is fixed to the body */
+@media (display-mode: standalone) { @supports (-webkit-touch-callout: none) { body { position: absolute; top: 0; left: 0; width: 100%; height: 100vh; transform: translateZ(0); } html { overflow: visible; } } }
 canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 #fx { pointer-events: none; }
 .hidden { display: none !important; }
@@ -226,4 +229,29 @@ button:active { transform: translateY(4px); box-shadow: 0 2px 0 #b37700, 0 6px 1
 #giftCard small { display: block; margin: 10px 0 14px; font-size: 13px; line-height: 1.35; color: #c3cee8; }
 #giftCard button { width: 100%; padding: 13px 12px; font-size: 18px; letter-spacing: .04em; }
 @media (max-height: 700px) { #giftCard { padding: 14px 16px 16px; } #giftCard p { margin-top: 7px; font-size: 14.5px; } #giftCard small { margin: 7px 0 11px; font-size: 12px; } #giftCard button { padding: 11px; font-size: 17px; } }
+#giftZoom { position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom) + var(--card, 300px) + 24px); transform: translateX(-50%); padding: 7px 14px; border-radius: 99px; background: rgba(5,11,24,.72); font-size: 14px; font-weight: 700; white-space: nowrap; opacity: 0; transition: opacity .3s ease; }
+#giftZoom.in { opacity: 1; }
+#giftZoom.low { bottom: calc(env(safe-area-inset-bottom) + 22px); }
 /* ---------- end of the gift scene ---------- */
+
+/* ---------- iPhone: install first ---------- */
+#install { display: none; }
+.install #install {
+  position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: min(18px, 2.2vh);
+  padding: calc(env(safe-area-inset-top) + 12px) 20px 74px; text-align: center; background: radial-gradient(ellipse at 50% 25%, #16306b 0%, #0a1734 50%, #050b18 100%);
+}
+.install #loader, .install #menu { display: none; }
+#install img { border-radius: 20px; box-shadow: 0 8px 22px rgba(0,0,0,.5); }
+#install .titre { font-size: min(15vw, 9vh); }
+#install h2 { font-size: min(6.4vw, 27px); }
+#insSteps { list-style: none; width: min(100%, 360px); counter-reset: n; display: grid; gap: 8px; }
+#insSteps li { counter-increment: n; display: flex; align-items: center; gap: 12px; min-height: 50px; padding: 6px 12px; border-radius: 14px; background: rgba(255,255,255,.09); font-size: 16px; line-height: 1.25; text-align: left; }
+#insSteps li::before { content: counter(n); flex: none; width: 20px; font-weight: 900; font-style: italic; font-size: 20px; color: #ffd400; }
+#insSteps b, #insEnd b { color: #ffd400; }
+#insSteps .ic, #insSteps em { flex: none; width: 38px; height: 38px; display: grid; place-items: center; border-radius: 10px; background: #fff; color: #0a1734; font-weight: 800; font-style: normal; font-size: 14px; }
+#install svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+#insEnd { font-size: 16px; font-weight: 700; }
+#insArrow { position: absolute; bottom: 12px; margin-left: -23px; color: #ffd400; animation: insArrow .9s ease-in-out infinite alternate; }
+#insArrow svg { width: 46px; height: 46px; stroke-width: 3; }
+@keyframes insArrow { to { transform: translateY(9px); } }
+@media (max-height: 640px) { #install img { display: none; } #insSteps li { min-height: 44px; font-size: 15px; } #insSteps .ic, #insSteps em { width: 32px; height: 32px; } }

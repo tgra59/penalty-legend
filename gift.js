@@ -20,11 +20,12 @@ import { person, track, stand, step, bones } from './medics.js'
 export const TEXT = {
   title: 'LE BANC DE TOUCHE', titleSub: 'Son poste naturel',
   parcel: 'UN COLIS POUR LUAPOZ',
-  prompt: 'TAPOTE POUR DÉBALLER', remind: 'Allez, tape ! Lui, il peut plus.',
+  prompt: 'TAPOTE POUR DÉBALLER', remind: 'Allez, tape !',
   tear: ['Doucement…', 'Il a deux mains gauches.', 'Et deux pieds gauches.', 'Plus fort !', 'Ça vient…'],
   card: 'JOYEUX NOËL, LUAPOZ !',
-  cardText: 'Un habillage sur mesure pour ta manette PS5. Enfin un jeu de foot auquel tu peux jouer sans te faire une entorse.',
-  small: 'Le vrai cadeau est en cours de livraison. Arrivée prévue début janvier, si tout se passe comme prévu.',
+  cardText: 'Un habillage sur mesure pour ta manette PS5. Du foot sans entorse, enfin.',
+  small: 'En cours de livraison. Arrivée prévue début janvier, si tout va bien.',
+  zoom: 'Double-tape pour zoomer', unzoom: 'Double-tape pour revenir',
   sign: 'Bisou, Tgra',
   button: 'MERCI TGRA',
 }
@@ -46,7 +47,7 @@ export function createGift ({ P, medics, scene, camera, renderer, face, ankle, s
   stage.rotation.y = PI / 2; stage.position.copy(C).applyAxisAngle(V(0, 1, 0), PI / 2).multiplyScalar(-1).add(C); stage.visible = false; scene.add(stage)
   const him = person(P), he = person(bram), J = P.j, D = P.dims
   let props = null, ready = false, shine, glow, rays, confetti
-  const api = { on: false, done: false, get here () { return t >= 0 }, prepare, start, update, reset, debug: { get t () { return t }, get d () { return d }, get taps () { return taps }, tap, stage, him, he, C, OPEN, READY, get props () { return props }, skip (to) { if (t < to) t = to } } }
+  const api = { on: false, done: false, get here () { return t >= 0 }, prepare, start, update, reset, debug: { get zoom () { return zoom }, get t () { return t }, get d () { return d }, get taps () { return taps }, tap, stage, him, he, C, OPEN, READY, get props () { return props }, skip (to) { if (t < to) t = to } } }
   const at = (x, y, z) => V(C.x + x, y, C.z + z) // bench coordinates → stage
 
   /* ---------- props, light, confetti ---------- */
@@ -111,9 +112,9 @@ export function createGift ({ P, medics, scene, camera, renderer, face, ankle, s
 
   /* ---------- words on the screen ---------- */
   const ui = document.createElement('div'); ui.id = 'gift'; ui.className = 'hidden'
-  ui.innerHTML = '<div id="giftWipe"></div><div id="giftSay"><b></b><small></small></div><div id="giftTap"><i></i><b></b><small></small></div><div id="giftCard" role="dialog"><h2></h2><p></p><small></small><button></button></div>'
+  ui.innerHTML = '<div id="giftWipe"></div><div id="giftSay"><b></b><small></small></div><div id="giftTap"><i></i><b></b><small></small></div><div id="giftCard" role="dialog"><h2></h2><p></p><small></small><button></button></div><div id="giftZoom"></div>'
   document.body.appendChild(ui)
-  const wipe = ui.children[0], say = ui.children[1], tapBox = ui.children[2], card = ui.children[3]
+  const wipe = ui.children[0], say = ui.children[1], tapBox = ui.children[2], card = ui.children[3], zoomBox = ui.children[4]
   tapBox.children[1].textContent = TEXT.prompt; tapBox.children[2].textContent = TEXT.remind
   card.children[0].textContent = TEXT.card; card.children[1].textContent = TEXT.cardText; card.children[1].append(Object.assign(document.createElement('em'), { textContent: TEXT.sign })); card.children[2].textContent = TEXT.small; card.children[3].textContent = TEXT.button
   card.children[3].addEventListener('click', () => { if (!api.on || api.done) return; api.done = true; ui.classList.add('hidden'); onLeave() })
@@ -130,7 +131,7 @@ export function createGift ({ P, medics, scene, camera, renderer, face, ankle, s
   const kick = (name, v) => { const s = bank[name]; if (s) for (let i = 0; i < v.length; i++) s.v[i] += v[i] }
 
   /* ---------- the story: keys on t ---------- */
-  let t = -1, d = -1, taps = 0, tapAt = [], idle = 0, torn = 0, fired = 0, dFired = 0, wipeT = -1, box = null, drag = null, turn = { yaw: 0, pitch: 0 }, sway = 1, press = null
+  let t = -1, d = -1, taps = 0, tapAt = [], idle = 0, torn = 0, fired = 0, dFired = 0, wipeT = -1, box = null, drag = null, pinch = null, lastTap = null, turn = { yaw: 0, pitch: 0 }, sway = 1, press = null
   const SEAT = () => props.bench.seatY
   // lean, side bend, twist
   const TRUNK = track([[0, [0.5, 0.04, 0]], [0.8, [0.5, 0.04, 0]], [1.4, [0.3, 0, 0]], [2.1, [0.52, 0, 0.05]], [2.7, [0.72, -0.1, 0.3]], [3.12, [0.86, -0.14, 0.34]], [3.32, [0.3, 0.14, -0.05]], [3.9, [0.4, 0.05, -0.1]], [4.7, [0.48, 0.06, -0.22]], [5.7, [0.5, 0, 0.1]], [6.05, [0.4, 0, 0.1]], [6.25, [-0.02, 0.1, -0.1]], [6.9, [0.08, 0.06, -0.05]], [7.7, [0.12, 0, 0]], [8.1, [0.06, 0.12, 0.05]], [8.55, [0.02, 0.2, 0.05]], [9.05, [0.26, -0.04, 0]], [9.3, [0.2, 0, 0]], [9.45, [0.27, -0.04, 0]], [READY, [0.24, 0, 0]]])
@@ -252,9 +253,23 @@ export function createGift ({ P, medics, scene, camera, renderer, face, ankle, s
 
   /* ---------- the parcel and what is in it ---------- */
   const hp = V(), hq = Q(), from = V(), fq = Q(), swing = Q()
+  // a closer look: k, x, y = wanted size and place (pixels from the middle of the screen), s, cx, cy = where it is now
+  const zoom = { k: 1, x: 0, y: 0, s: 1, cx: 0, cy: 0 }, MAXZOOM = 3.6
+  function zoomTo (k, x, y) {
+    const W = window.innerWidth, H = window.innerHeight, was = zoom.k > 1
+    if (k < 1.08) { k = 1; x = 0; y = -0.06 * H }
+    const mx = 0.42 * W * k, my = 0.29 * W * k // half its size; its edge never leaves the middle of the screen
+    zoom.k = Math.min(k, MAXZOOM); zoom.x = clamp(x, -mx, mx); zoom.y = k === 1 ? y : clamp(y, -my, my)
+    if (was !== zoom.k > 1) { card.classList.toggle('in', !was ? false : true); zoomBox.textContent = was ? TEXT.zoom : TEXT.unzoom; zoomBox.classList.toggle('low', !was) }
+  }
+  function zoomStep (dt) {
+    if (zoom.k === 1) zoom.y = -0.06 * window.innerHeight
+    const q = d < OPEN.hero ? 1 : 1 - Math.exp(-(pinch || drag ? 30 : 11) * dt); zoom.s += (zoom.k - zoom.s) * q; zoom.cx += (zoom.x - zoom.cx) * q; zoom.cy += (zoom.y - zoom.cy) * q
+  }
   function heroPose () { // in front of the lens: as large as the picture allows, above the card
     const f = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), wide = f * camera.aspect, dist = Math.max(0.16 / (2 * wide * 0.84), 0.105 / (2 * f * 0.3)); api.dist = dist
-    hp.set(0, f * dist * 0.12, -dist).applyQuaternion(camera.quaternion).add(camera.position); hq.copy(camera.quaternion)
+    const px = 2 * wide * dist / window.innerWidth // one screen pixel, there
+    hp.set(zoom.cx * px, -zoom.cy * px, -dist).applyQuaternion(camera.quaternion).add(camera.position); hq.copy(camera.quaternion)
   }
   function poseParcel (dt) {
     const g = props.present.group, p = PARCEL(t); g.visible = t > 4.15
@@ -268,11 +283,11 @@ export function createGift ({ P, medics, scene, camera, renderer, face, ankle, s
     const c = props.controller.group; c.visible = d > OPEN.lid; if (!c.visible) return
     const q = padAt(d); c.position.copy(at(HE + q[0], q[1], q[2])); c.rotation.set(-0.12 + 0.06 * Math.sin(d * 5) * sm(OPEN.show, OPEN.show + 0.3, d), 0, q[3])
     if (d > OPEN.fly) {
-      const k = sm(OPEN.fly, OPEN.hero, d); heroPose(); stage.worldToLocal(hp); stage.getWorldQuaternion(swing); hq.premultiply(swing.invert())
-      sway += ((drag ? 0 : 1) - sway) * (1 - Math.exp(-5 * dt)); if (!drag) { turn.yaw *= Math.exp(-1.6 * dt); turn.pitch *= Math.exp(-1.6 * dt) }
+      const k = sm(OPEN.fly, OPEN.hero, d); zoomStep(dt); heroPose(); stage.worldToLocal(hp); stage.getWorldQuaternion(swing); hq.premultiply(swing.invert())
+      sway += ((drag || zoom.k > 1 ? 0 : 1) - sway) * (1 - Math.exp(-5 * dt)); if (!drag) { turn.yaw *= Math.exp(-1.6 * dt); turn.pitch *= Math.exp(-1.6 * dt) }
       const h0 = Math.max(0, d - OPEN.hero), yaw = clamp(0.5 * sway * Math.sin(h0 * 0.8) * sm(0, 1.5, h0) + turn.yaw, -0.54, 0.54), pitch = 0.1 * sway * Math.sin(h0 * 0.53) * sm(0, 1.5, h0) + turn.pitch
       hq.multiply(swing.setFromEuler(e1.set(pitch, yaw, 0, 'YXZ')))
-      from.copy(c.position); c.position.lerp(hp, k); c.position.y += 0.05 * Math.sin(k * PI); c.quaternion.slerp(hq, k)
+      from.copy(c.position); c.position.lerp(hp, k); c.position.y += 0.05 * Math.sin(k * PI); c.quaternion.slerp(hq, k); c.scale.setScalar(mix(1, zoom.s, k))
     }
   }
 
@@ -300,7 +315,7 @@ export function createGift ({ P, medics, scene, camera, renderer, face, ankle, s
   ]
   const DCUES = [
     [0.02, () => { face.to('shock', 0.15, 0.6); face.look(0, 0); crowdTo(0.015, 0.4) }], [0.15, () => { for (let i = 0; i < 12; i++) tone('triangle', 180 + i * 6, 190 + i * 6, 0.09, 0.004, 0.03, i * 0.035) }], [OPEN.lid + 0.1, () => { tone('sine', 220, 520, 0.3, 0.01, 0.16); for (let i = 0; i < 6; i++) tone('sine', [523, 659, 784, 1047, 1319, 1568][i], [523, 659, 784, 1047, 1319, 1568][i], 0.07, 0.03, 0.9, 0.08 + i * 0.08); face.to('shock', 0.15, 0.9); face.look(0, -0.6) }],
-    [OPEN.grab, () => face.to('joy', 0.4)], [OPEN.up, () => { face.look(0, 0) }], [OPEN.show - 0.1, () => { for (const f of [392, 523, 659, 784]) tone('sawtooth', f, f, 0.07, 0.02, 0.7, 0, 2200); sfx.applause(); crowdTo(0.35, 0.3) }], [OPEN.fly, () => { noise(0.3, 700, 0.2, 0.5, 'lowpass'); sfx.jingle(); crowdTo(0.1, 2.5) }], [OPEN.card, () => { card.classList.add('in') }],
+    [OPEN.grab, () => face.to('joy', 0.4)], [OPEN.up, () => { face.look(0, 0) }], [OPEN.show - 0.1, () => { for (const f of [392, 523, 659, 784]) tone('sawtooth', f, f, 0.07, 0.02, 0.7, 0, 2200); sfx.applause(); crowdTo(0.35, 0.3) }], [OPEN.fly, () => { noise(0.3, 700, 0.2, 0.5, 'lowpass'); sfx.jingle(); crowdTo(0.1, 2.5) }], [OPEN.card, () => { card.classList.add('in') }], [OPEN.card + 0.6, () => { zoomBox.style.setProperty('--card', card.offsetHeight + 'px'); zoomBox.classList.add('in') }],
   ]
   const FACES = [['shock', 0.3], ['weakSmile', 1], ['joy', 0.4], ['joy', 0.65], ['joy', 0.95]].map(([n, k], i) => () => { face.to(n, 0.2, k); face.look(0, -0.45 + 0.08 * i) })
   let clockT = 0
@@ -312,9 +327,29 @@ export function createGift ({ P, medics, scene, camera, renderer, face, ankle, s
   function onDown (e) {
     if (!api.on || e.target.closest('button')) return
     if (d < 0) { tap(); return }
-    if (d > OPEN.hero && e.target.id === 'c') drag = { x: e.clientX, y: e.clientY, yaw: turn.yaw, pitch: turn.pitch }
+    if (d < OPEN.hero || e.target.id !== 'c') return
+    fingers.set(e.pointerId, mid(e))
+    if (fingers.size === 2 && d > OPEN.card + 0.6) { const [p, q] = [...fingers.values()]; pinch = { gap: Math.max(20, Math.hypot(p.x - q.x, p.y - q.y)), k: zoom.k, x: (p.x + q.x) / 2 - zoom.x, y: (p.y + q.y) / 2 - zoom.y }; drag = lastTap = null } else if (fingers.size === 1) drag = { x: e.clientX, y: e.clientY, yaw: turn.yaw, pitch: turn.pitch, zx: zoom.x, zy: zoom.y, at: performance.now(), moved: false }
   }
-  const onMove = (e) => { if (drag) { turn.yaw = clamp(drag.yaw + (e.clientX - drag.x) * 0.009, -0.54, 0.54); turn.pitch = clamp(drag.pitch + (e.clientY - drag.y) * 0.006, -0.4, 0.4) } }, onUp = () => { drag = null }
+  const fingers = new Map(), mid = (e) => ({ x: e.clientX - window.innerWidth / 2, y: e.clientY - window.innerHeight / 2 })
+  function onMove (e) {
+    if (fingers.has(e.pointerId)) fingers.set(e.pointerId, mid(e))
+    if (pinch && fingers.size === 2) { // what lies between the fingers stays between the fingers
+      const [p, q] = [...fingers.values()], k = clamp(pinch.k * Math.hypot(p.x - q.x, p.y - q.y) / pinch.gap, 1, MAXZOOM)
+      zoomTo(k, (p.x + q.x) / 2 - pinch.x * k / pinch.k, (p.y + q.y) / 2 - pinch.y * k / pinch.k); return
+    }
+    if (!drag) return
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.hypot(dx, dy) > 12) drag.moved = true
+    if (zoom.k > 1) zoomTo(zoom.k, drag.zx + dx, drag.zy + dy); else { turn.yaw = clamp(drag.yaw + dx * 0.009, -0.54, 0.54); turn.pitch = clamp(drag.pitch + dy * 0.006, -0.4, 0.4) }
+  }
+  function onUp (e) {
+    fingers.delete(e.pointerId); if (pinch) { if (fingers.size < 2) pinch = null; return }
+    const was = drag; drag = null; if (!was || was.moved || e.type === 'pointercancel') { lastTap = null; return }
+    const now = performance.now(), p = mid(e); if (now - was.at > 350 || d < OPEN.card + 0.6) return
+    if (lastTap && now - lastTap.at < 380 && Math.hypot(p.x - lastTap.x, p.y - lastTap.y) < 44) { // double tap: that spot, large, in the middle
+      lastTap = null; const k = 2.6; if (zoom.k > 1) zoomTo(1, 0, 0); else zoomTo(k, -(p.x - zoom.x) * k, -(p.y - zoom.y) * k)
+    } else lastTap = { at: now, ...p }
+  }
   addEventListener('pointerdown', onDown); addEventListener('pointermove', onMove); addEventListener('pointerup', onUp); addEventListener('pointercancel', onUp)
 
   /* ---------- running it ---------- */
@@ -328,6 +363,7 @@ export function createGift ({ P, medics, scene, camera, renderer, face, ankle, s
   function enter () { // behind the wipe
     onStart(); t = clockT = 0; d = -1; taps = 0; tapAt = []; idle = 0; torn = 0; fired = dFired = 0; bank = {}; shot = -1; turn.yaw = turn.pitch = 0; drag = null
     handKeys(); parcelKeys(); props.present.reset(); stage.add(P.root, bram.root); stage.visible = true; P.root.visible = true; setLight(true)
+    fingers.clear(); pinch = lastTap = null; zoomTo(1, 0, 0); zoom.s = 1; zoom.cx = 0; zoom.cy = zoom.y; zoomBox.className = ''; zoomBox.textContent = TEXT.zoom; 
     ankle.set(1.05, 0.8); tapBox.className = ''; tapBox.style.setProperty('--k', 0); card.className = ''
   }
   function update (dt) {
@@ -350,7 +386,7 @@ export function createGift ({ P, medics, scene, camera, renderer, face, ankle, s
   }
   function reset () {
     if (stage.visible || P.root.parent === stage) { scene.add(P.root, bram.root); P.root.rotation.set(0, 0, 0); P.offset.position.set(0, 0, 0); for (const k in J) J[k].rotation.set(0, 0, 0); J.hips.position.set(0, P.hipH, 0); bram.root.visible = false; bram.root.position.set(0, 0, 0); setLight(false) }
-    api.on = api.done = false; stage.visible = false; ui.classList.add('hidden'); card.className = tapBox.className = say.className = ''; t = d = wipeT = -1; drag = null
+    api.on = api.done = false; stage.visible = false; ui.classList.add('hidden'); card.className = tapBox.className = say.className = ''; t = d = wipeT = -1; drag = null; fingers.clear(); pinch = null; zoom.k = zoom.s = 1; zoomBox.className = ''
   }
   api.cheer = 0
   return api
