@@ -99,9 +99,9 @@ const LIVE = {
   clap: live({ rot: [0, 0, 0, 0.05], trunk: [0.08, 0, 0, 0.02, 0, 0], neck: [0.05, 0, 0], l: [-0.06, -0.12, 0.42, 0.7, -0.7, 0, 0], r: [0.06, -0.12, 0.42, -0.7, -0.7, 0, 0] }),
 }
 
-// his head (skull, beard, nose, brim, hat, pompom) as spheres in the space of the head joint, and the thickness of an arm:
+// his head (jaw, nose, skull) as spheres in the space of the head joint, and the thickness of an arm:
 // [0 upper arm | 1 forearm | 2 hand, share of its length, radius]
-const HEAD = [0, 0.103, 0.024, 0.159, 0, 0.135, 0.147, 0.051, 0, 0.186, -0.008, 0.176, 0, 0.257, -0.012, 0.199, 0.02, 0.392, -0.029, 0.127, 0.059, 0.466, -0.039, 0.103, 0.118, 0.5, -0.049, 0.074, 0.208, 0.48, -0.066, 0.061]
+const HEAD = [0, 0.103, 0.024, 0.159, 0, 0.135, 0.147, 0.051, 0, 0.186, -0.008, 0.176], BALLS = HEAD.length / 4
 const ARMOR = [[0, 0.36, 0.078], [0, 0.52, 0.081], [0, 0.63, 0.081], [0, 0.85, 0.054], [1, 0.02, 0.052], [1, 0.25, 0.052], [1, 0.5, 0.05], [1, 0.75, 0.044], [1, 1, 0.043], [2, 0.35, 0.052], [2, 0.6, 0.062], [2, 1, 0.042]]
 const PALM = 0.17 // wrist → end of the glove
 
@@ -184,7 +184,7 @@ export function createKeeper ({ R, holder, state, base, halfW, onThud }) {
   const qH = Q(), qS = Q(), qC = Q(), qN = Q(), qHd = Q(), qK = Q(), qL = Q(), qF = Q(), qi = Q(), q1 = Q(), q2 = Q()
   const e1 = new THREE.Euler(), a = V(), b = V(), n = V(), m = V(), z = V(), x = V(), y = V(), tgt = V(), M = new THREE.Matrix4()
   const X = V(1, 0, 0), Y = V(0, 1, 0), Q0 = Q()
-  const heels = [0, 0], twist = [0, 0], ext = [0, 0], look = { y: 0, p: 0, vy: 0, vp: 0 }, aid = { y: 0, p: 0, vy: 0, vp: 0 }, ball8 = Array.from({ length: 8 }, () => V())
+  const heels = [0, 0], twist = [0, 0], ext = [0, 0], look = { y: 0, p: 0, vy: 0, vp: 0 }, aid = { y: 0, p: 0, vy: 0, vp: 0 }, ball8 = Array.from({ length: BALLS }, () => V())
 
   // two bones: d = target in the parent's frame, pole = where the middle joint points; sets the quaternion of the first joint, returns the bend
   function bones (d, pole, l1, l2, knee, qOut, exact) {
@@ -256,7 +256,7 @@ export function createKeeper ({ R, holder, state, base, halfW, onThud }) {
       for (let j = 0; j < 4 + stuckN; j++) {
         const p = j < 4 ? near4[j] : stuck[j - 4], rad = j < 4 ? 0.072 + 0.015 : 0.05
         if (j < 4 && dt < 0) break
-        for (let k = 0; k < (j < 4 ? 4 : 8); k++) {
+        for (let k = 0; k < BALLS; k++) {
           v1.set(HEAD[k * 4], HEAD[k * 4 + 1] + D.neckLen, HEAD[k * 4 + 2]).applyQuaternion(qT); v2.copy(v1); v2.y += D.chestLen; v2.sub(p)
           const l = v2.length(), over = HEAD[k * 4 + 3] + rad - l
           if (over <= 0) continue
@@ -315,10 +315,10 @@ export function createKeeper ({ R, holder, state, base, halfW, onThud }) {
         for (const q of ARMOR) {
           point(i, q, g1)
           // smooth union of the spheres: nearest distance, and the way out blended between neighbours
-          let near = 9; for (let k = 0; k < 8; k++) { const d = g1.distanceTo(ball8[k]) - HEAD[k * 4 + 3]; if (d < near) near = d }
+          let near = 9; for (let k = 0; k < BALLS; k++) { const d = g1.distanceTo(ball8[k]) - HEAD[k * 4 + 3]; if (d < near) near = d }
           if (near > q[2] + SOFT) continue
           g2.set(0, 0, 0)
-          for (let k = 0; k < 8; k++) { const l = g1.distanceTo(ball8[k]), d = l - HEAD[k * 4 + 3]; if (d < near + 0.08) g2.addScaledVector(g3.subVectors(g1, ball8[k]), Math.exp((near - d) / 0.025) / Math.max(l, 0.02)) }
+          for (let k = 0; k < BALLS; k++) { const l = g1.distanceTo(ball8[k]), d = l - HEAD[k * 4 + 3]; if (d < near + 0.08) g2.addScaledVector(g3.subVectors(g1, ball8[k]), Math.exp((near - d) / 0.025) / Math.max(l, 0.02)) }
           const gap = near - q[2], want = SOFT * Math.exp((gap - SOFT) / SOFT)
           if (gap < -0.03) g2.addScaledVector(g3.set(i ? -0.9 : 0.9, 0.2, 0.45).applyQuaternion(qC), Math.min(1, -gap * 6)) // deep inside: out by the side or the front
           shove(i, q, g2.normalize(), (want - gap) * 0.9, stiff); moved = true
@@ -372,7 +372,7 @@ export function createKeeper ({ R, holder, state, base, halfW, onThud }) {
       near4[i * 2].subVectors(W.sh[i], W.chest).applyQuaternion(qi); near4[i * 2 + 1].copy(W.sh[i]).lerp(W.el[i], 0.3).sub(W.chest).applyQuaternion(qi)
       for (const q of ARMOR) {
         point(i, q, g1); let gap = 9
-        for (let k = 0; k < 8; k++) gap = Math.min(gap, g1.distanceTo(ball8[k]) - HEAD[k * 4 + 3] - q[2])
+        for (let k = 0; k < BALLS; k++) gap = Math.min(gap, g1.distanceTo(ball8[k]) - HEAD[k * 4 + 3] - q[2])
         if (gap < 0.004) stuck[stuckN++].copy(g1).sub(W.chest).applyQuaternion(qi)
       }
     }
@@ -414,7 +414,7 @@ export function createKeeper ({ R, holder, state, base, halfW, onThud }) {
     qHd.setFromEuler(e1.set(lp, ly, o[15], 'YXZ')); makeRoom(dt); J.neck.quaternion.copy(Q0).slerp(qHd, 0.45); J.head.quaternion.copy(J.neck.quaternion).invert().multiply(qHd)
     qN.copy(qC).multiply(J.neck.quaternion); qHd.premultiply(qC)
     W.head.set(0, D.neckLen, 0).applyQuaternion(qN).add(W.neck)
-    for (let k = 0; k < 8; k++) ball8[k].set(HEAD[k * 4], HEAD[k * 4 + 1], HEAD[k * 4 + 2]).applyQuaternion(qHd).add(W.head)
+    for (let k = 0; k < BALLS; k++) ball8[k].set(HEAD[k * 4], HEAD[k * 4 + 1], HEAD[k * 4 + 2]).applyQuaternion(qHd).add(W.head)
     // arms
     for (let i = 0; i < 2; i++) {
       const sd = i ? -1 : 1, c = ARM[i], h = hold[i], cl = i ? J.rClav : J.lClav, sh = i ? J.rSh : J.lSh, el = i ? J.rEl : J.lEl, wr = i ? J.rWr : J.lWr
@@ -461,7 +461,7 @@ export function createKeeper ({ R, holder, state, base, halfW, onThud }) {
         xa = clamp(Math.atan2(-a.y, Math.hypot(a.x, a.z)), -0.5, 1.15) * Math.abs(pw)
       }
       if (dt >= 0) { const w = 1 - Math.exp(-dt * 16); ta = twist[i] += (ta - twist[i]) * w; xa = ext[i] += (xa - ext[i]) * w }
-      if (xa) { let free = 9; for (let k = 0; k < 8; k++) free = Math.min(free, W.wr[i].distanceTo(ball8[k]) - HEAD[k * 4 + 3]); xa *= sm(0.1, 0.25, free) } // next to the head the hand stays in line with the forearm
+      if (xa) { let free = 9; for (let k = 0; k < BALLS; k++) free = Math.min(free, W.wr[i].distanceTo(ball8[k]) - HEAD[k * 4 + 3]); xa *= sm(0.1, 0.25, free) } // next to the head the hand stays in line with the forearm
       q2.setFromAxisAngle(Y, ta * 0.5)
       el.quaternion.setFromAxisAngle(X, -bend).multiply(q2)
       wr.quaternion.copy(q2).multiply(q1.setFromEuler(e1.set(0, 0, sd * xa)))

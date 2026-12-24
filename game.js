@@ -8,7 +8,7 @@ import { createFace } from './face.js'
 import { createMedics } from './medics.js'
 import { createGift } from './gift.js'
 import { buildStadium, setupLook, ballTexture } from './stadium.js'
-import { loadLegendHead, toyHead } from './toyhead.js'
+import { loadLegendHead, loadKeeperHead, toyHead } from './toyhead.js'
 import { TXT, pick, fillPage, fitText, fitSub } from './textes.js'
 
 const $ = (id) => document.getElementById(id)
@@ -131,9 +131,9 @@ const face = createFace(legendHead)
 let faceWiggle = 0
 const _hp = V(), _q = new THREE.Quaternion()
 
-/* ---------- keeper: stocky, 1.8 m, Santa hat ---------- */
+/* ---------- keeper: stocky, 1.8 m ---------- */
 const K = makeHuman({ scale: 0.9, arms: 1.06, build: { limb: 1.18, torso: 1.16, foot: 1.05 }, shoulders: 1.12, longSleeves: true, headY: 0.18, headR: 0.17, neckR: 0.055, number: '1', texFn, colors: { skin: 0xe0a27c, kit: 0x18a04f, kit2: 0xf4f1ea, shorts: 0x1c1f26, socks: 0x18a04f, boots: 0xf4f1ea, sole: 0x18a04f, gloves: 0xffc21a } })
-K.j.head.add(toyHead({ skin: 0xe0a27c, hair: 0x3a2417, beard: true, hat: 'santa', size: 0.98 }))
+const keeperHeadReady = loadKeeperHead().then((h) => { h.scale.setScalar(0.98); K.j.head.add(h) })
 const keeperHolder = new THREE.Group(); scene.add(keeperHolder)
 keeperHolder.add(K.root); K.root.position.y = -K.hipH // holder pivots at the pelvis
 const K_BASE = V(0, K.hipH, 0.35)
@@ -820,7 +820,7 @@ camera.position.set(12, 5, 14); camLook.set(0, 1, 4)
 requestAnimationFrame(frame)
 
 // the loading screen leaves once everything is here and has been drawn a few times (the first pictures are slow to prepare)
-Promise.all([headReady, texturesReady]).then(() => {
+Promise.all([headReady, keeperHeadReady, texturesReady]).then(() => {
   let n = 0
   const wait = () => { if (++n < 6) requestAnimationFrame(wait); else window.plReady() }
   requestAnimationFrame(wait)

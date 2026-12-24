@@ -13,8 +13,11 @@
   Surprise à préserver : avant « la chute », aucune allusion aux chevilles, aux entorses, aux béquilles, aux soins
   ni au risque de glisser. Ça vaut pour les panneaux, visibles dès le menu, et pour l’écran de chargement.
 
+  Le gardien s’appelle El Macwon. Le ton : la satire politique (49.3, taxes, pouvoir d’achat, dette…).
+  Les blagues sur l’hôpital attendent la chute, à cause de la surprise ci-dessus.
+
   Quatre endroits à part, car lus avant ce fichier :
-    - l’écran de chargement et le titre LUAPOZ : index.html
+    - l’écran de chargement et le titre (LUAPOZ… VS EL MACWON) : index.html
     - le nom sous l’icône du téléphone : index.html (apple-mobile-web-app-title) et manifest.json
     - le guide d’installation iPhone : index.html
     - les inscriptions du maillot : body.js
@@ -41,7 +44,7 @@ const TEXTES = {
   tours: [
     { nom: `PHASE DE POULES`, court: `POULES`, en: `en phase de poules`, sous: `3 buts sur 5` },
     { nom: `HUITIÈME DE FINALE`, court: `HUITIÈME`, en: `en huitième`, sous: `Une enquête est ouverte` },
-    { nom: `QUART DE FINALE`, court: `QUART`, en: `en quart`, sous: `La Fédération s'excuse` },
+    { nom: `QUART DE FINALE`, court: `QUART`, en: `en quart`, sous: `Un Grenelle est convoqué` },
     { nom: `DEMI-FINALE`, court: `DEMI`, en: `en demi`, sous: `La France pouffe` },
     { nom: `LA FINALE`, court: `LA FINALE`, en: `en finale`, sous: `Zidane a annulé son dîner` },
   ],
@@ -51,9 +54,9 @@ const TEXTES = {
   /* ---------- avant un tir décisif ---------- */
   balleDeMatch: [
     [`BALLE DE MATCH…`, `inchallah`],
-    [`SILENCE !`, `L'artiste travaille`],
+    [`SILENCE !`, `L'Élysée consulte`],
     [`À UN BUT DU BONHEUR`, `Le maire relit son discours`],
-    [`RETENEZ VOTRE SOUFFLE`, `Surtout au troisième rang`],
+    [`RETENEZ VOTRE SOUFFLE`, `Il sera bientôt taxé`],
   ],
   // le tir pour gagner la finale (celui où il marche sur le ballon)
   balleDeFinale: [
@@ -61,23 +64,24 @@ const TEXTES = {
     [`BALLE DE FINALE`, `Zidane s'est levé`],
   ],
   butObligatoire: [
-    [`BUT OBLIGATOIRE`, `Arrêté municipal`],
-    [`INTERDIT DE RATER`, `Merci d'avance`],
-    [`DERNIÈRE CHANCE`, `Le car démarre`],
+    [`BUT OBLIGATOIRE`, `Décret publié cette nuit`],
+    [`INTERDIT DE RATER`, `Sinon, c'est 135 €`],
+    [`DERNIÈRE CHANCE`, `Avant la dissolution`],
   ],
 
   /* ---------- but ! (s’il y a un bonus, il remplace la petite ligne) ---------- */
   but: [
-    [`BUUUUT !`, `Le gardien veut la vidéo`],
-    [`BUT. SI, SI !`, `Vérifié deux fois`],
-    [`IL L'A FAIT !`, `Et volontairement`],
-    [`OH PUNAISE !`, `Lui aussi est surpris`],
-    [`ALERTE AU BUT !`, `Restez chez vous`],
-    [`C'EST DU GRAND !`, `Deux mètres, même`],
-    [`PLEINE CAGE !`, `Il visait le corner`],
-    [`C'EST DEDANS !`, `Nos experts cherchent`],
+    [`BUUUUT !`, `Ça passe crème, comme un 49.3`],
+    [`QUEL BOULET !`, `Une vraie balle de flashball`],
+    [`ADOPTÉ !`, `Sans vote, évidemment`],
+    [`EL MACWON CENSURÉ`, `Enfin une motion qui passe`],
+    [`GARDIEN, DÉMISSION !`, `Il nomme un autre gardien`],
+    [`ÇA FILE AU FOND !`, `Comme le pouvoir d'achat`],
+    [`ÇA GRIMPE !`, `Comme le prix du plein`],
+    [`ENCORE UN 49.3 !`, `On ne les compte plus`],
+    [`TROU DANS LE BUDGET`, `Et dans la défense`],
+    [`IL L'A FAIT !`, `Sans cabinet de conseil`],
     [`ZIDANE A SOURI`, `On a les images`],
-    [`IMPARABLE !`, `Enfin, presque`],
   ],
   bonus: {
     lucarne: (n) => `LUCARNE NETTOYÉE +${n}`, // tout en haut, dans l’angle
@@ -87,43 +91,44 @@ const TEXTES = {
 
   /* ---------- raté ---------- */
   arret: [
-    [`ARRÊTÉ !`, `Par un bonnet`],
-    [`LE BARBU DIT NON`, `Pas de cadeau`],
-    [`RECALÉ !`, `Pas sur la liste`],
-    [`PASSE AU GARDIEN`, `Très généreuse`],
-    [`CAPTÉ !`, `Sans lâcher son journal`],
-    [`COLIS LIVRÉ !`, `Contre signature`],
-    [`NON.`, `Signé : le gardien`],
+    [`ARRÊTÉ !`, `Par 49.3`],
+    [`EL MACWON DIT NON`, `Et en même temps, oui`],
+    [`CAPTÉ !`, `Comme votre salaire`],
+    [`MOTION REJETÉE !`, `Il reste en place`],
+    [`TAXÉ !`, `Le ballon aussi`],
+    [`TRAVERSE LA RUE`, `Tu trouveras un but`],
+    [`PRÉLEVÉ À LA SOURCE`, `Merci de votre effort`],
+    [`NON.`, `Le débat est clos`],
   ],
   poteau: [
-    [`POTEAU !`, `Son seul partenaire`],
+    [`POTEAU !`, `Nommé ministre dans l'heure`],
     [`POTEAU RENTRANT ?`, `Ah, non`],
-    [`TOC, TOC !`, `Personne`],
+    [`TOC, TOC !`, `Guichet fermé, voir le site`],
   ],
   barre: [
-    [`LA BARRE !`, `Elle n'avait rien fait`],
+    [`LA BARRE !`, `Elle recule, comme la retraite`],
     [`TRANSVERSALE !`, `En français : raté`],
     [`BOÏÏÏNG !`, `Saint-Frusquin croit qu'il est midi`],
-    [`ÇA COGNE EN HAUT !`, `L'histoire de sa vie`],
+    [`ÇA COGNE EN HAUT !`, `En bas, ça paie`],
   ],
   dessus: [
-    [`TROP HAUT !`, `Même pour lui`],
+    [`TROP HAUT !`, `Comme la facture de gaz`],
     [`PAR-DESSUS !`, `Un renne touché. Il va bien`],
-    [`EN ORBITE !`, `Retour prévu à Pâques`],
-    [`DANS LES NUAGES !`, `La tour demande qui c'est`],
+    [`EN ORBITE !`, `Il y croise la dette`],
+    [`DANS LES NUAGES !`, `Le gouvernement salue`],
   ],
   aCote: [
-    [`À CÔTÉ !`, `Le but n'a pas bougé`],
-    [`DEHORS !`, `Un pigeon porte plainte`],
-    [`PRESQUE !`, `Non, même pas`],
-    [`C'EST LE PARKING !`, `La beige, c'est à vous ?`],
+    [`À CÔTÉ !`, `Comme une promesse`],
+    [`DEHORS !`, `Dissolution du ballon`],
+    [`PRESQUE !`, `Ouvrons un grand débat`],
+    [`C'EST LE PARKING !`, `Payant, évidemment`],
   ],
 
   /* ---------- écran : tour gagné ---------- */
   gagne: [
-    { titre: `ÇA PASSE !`, texte: `Personne ne comprend.` },
-    { titre: `QUALIFIÉ !`, texte: `Le maire a fermé l'école.` },
-    { titre: `IL A OSÉ`, texte: `La Fédération parle d'un incident technique.` },
+    { titre: `ÇA PASSE !`, texte: `En force, comme d'habitude.` },
+    { titre: `QUALIFIÉ !`, texte: `Pour fêter ça, on ferme une école.` },
+    { titre: `IL A OSÉ`, texte: `El Macwon évoque un manque de pédagogie.` },
   ],
   resultat: (pour, contre, score) => `Victoire <b>${pour} à ${contre}</b> · Score <b>${score}</b>`,
   sansFaute: (n) => `Sans-faute <b>+${n}</b>`,
@@ -133,13 +138,13 @@ const TEXTES = {
 
   /* ---------- écran : éliminé ---------- */
   perdu: [
-    { titre: `ÉLIMINÉ`, texte: `Léger manque de football.` },
-    { titre: `COMMUNIQUÉ`, texte: `La Fédération ne connaît aucun Luapoz.` },
-    { titre: `RETOUR EN CAR`, texte: `Ses jambes voyagent en soute.` },
-    { titre: `FLASH SPÉCIAL`, texte: `Soutien psychologique ouvert. Pour le ballon.` },
-    { titre: `L'AVIS DE L'EXPERT`, texte: `« Il est grand. »` },
+    { titre: `ÉLIMINÉ`, texte: `Il coûtait un pognon de dingue.` },
+    { titre: `COMMUNIQUÉ`, texte: `El Macwon vous a entendus. Il ne change rien.` },
+    { titre: `RETOUR EN CAR`, texte: `Le train a été supprimé.` },
+    { titre: `FLASH SPÉCIAL`, texte: `Un numéro vert est ouvert. Il sonne occupé.` },
+    { titre: `L'AVIS DE L'EXPERT`, texte: `« Il est grand. » Rapport facturé au contribuable.` },
     { titre: `RESTONS DIGNES`, texte: `Zidane a tout vu. Il n'a rien dit.` },
-    { titre: `BONNE NOUVELLE`, texte: `La coiffure est intacte.` },
+    { titre: `BONNE NOUVELLE`, texte: `La défaite n'est pas imposable. Pas encore.` },
   ],
   bilan: (en, buts, score, record) => `Sorti <b>${en}</b><br>Buts <b>${buts}</b> · Score <b>${score}</b><br>Record <b>${record}</b>`,
   rejouer: `REJOUER`,
@@ -149,21 +154,32 @@ const TEXTES = {
     ballon: [`TIENS, UN BALLON…`, ``], // il pose le pied dessus
     cheville: [`CROUIC !`, `C'était une cheville`], // elle se détend comme un ressort
     cri: [`AAAAAÏE !`, `Entendu à Saint-Frusquin`],
-    secours: [`LES SECOURS !`, `Diplôme en cours`], // les deux brancardiers arrivent
+    secours: [`LES SECOURS !`, `Les urgences sont fermées`], // les deux brancardiers arrivent
     mauvaisPied: [`PAS CELUI-LÀ !`, ``], // ils attrapent la cheville blessée
   },
 
   /* ---------- écran de fin, après le cadeau ---------- */
   fin: {
     titre: `ENTORSE NATIONALE`,
-    texte: (buts, score) => `Ça aurait pu, mais non, car tu es un sous-doué du foot qui se fait des entorses en glissant sur les balles.<br><br>Cheville : pastèque.<br>Talent : stable, hélas.<br><br>Buts <b>${buts}</b> · Score <b>${score}</b>`,
+    texte: (buts, score) => `Ça aurait pu, mais non, car tu es un sous-doué du foot qui se fait des entorses en glissant sur les balles.<br><br>Cheville : pastèque.<br>Prochain rendez-vous : dans huit mois.<br>Talent : stable, hélas.<br><br>Buts <b>${buts}</b> · Score <b>${score}</b>`,
     rejouer: `REJOUER EN BOITANT`,
   },
 
   /* ---------- panneaux publicitaires : du grand n’importe quoi, 34 signes au plus.
      Le premier est toujours affiché ; sept autres sont tirés au sort à chaque chargement (en garder au moins huit). ---------- */
   panneaux: [
+    `EL MACWON : C'EST SON PROJEEEET`,
     `LE PHASME EST LA NOUVELLE NOISETTE`,
+    `LE 49.3 SE DÉGUSTE FROID`,
+    `ICI, BIENTÔT, UNE TAXE`,
+    `LE RUISSELLEMENT EST EN PANNE`,
+    `DETTE À VENDRE, ÉTAT NEUF`,
+    `RETRAITE À 64 ANS, OU À 92`,
+    `LE PLEIN EN 36 MENSUALITÉS`,
+    `CASSEROLES INTERDITES AU STADE`,
+    `UNE COMMISSION SUR LES COMMISSIONS`,
+    `DISSOLUTION : -50 % CE WEEK-END`,
+    `ON VOUS A COMPRIS. SUIVANT !`,
     `LES GROS LOLOS À MARCEL`,
     `JOYEUX NOËL, SAUF À GÉRARD`,
     `LA BISCOTTE VOUS REGARDE`,

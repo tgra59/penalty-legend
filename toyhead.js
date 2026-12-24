@@ -1,17 +1,20 @@
 /*
   toyhead.js — heads for the toy figures.
   loadLegendHead(): the sculpted head from assets/head.bin (made by 3D/toy-style/export_head.py), with the photo
-  blended over the face in the shader. toyHead(): simple rounded heads for the keeper and medics.
+  blended over the face in the shader. loadKeeperHead(): the keeper's scanned head (3D/toy-style/export_keeper_head.py).
+  toyHead(): simple rounded heads for the medics.
 */
 import * as THREE from './lib/three.module.js'
 import { V, Builder, toyMaterial, TOY_PARS, TOY_END, toyLights, smooth, mix, clamp, col, smin, noise } from './toykit.js'
 
 const TYPES = { position: [Float32Array, 3, false], normal: [Int8Array, 4, true], uv: [Float32Array, 2, false], color: [Uint8Array, 4, true], beard: [Uint8Array, 4, true] }
 
-export async function loadLegendHead () {
+export const loadLegendHead = () => loadHead('assets/head.bin', 'assets/head-face.jpg')
+
+async function loadHead (bin, photo) {
   const [buf, face] = await Promise.all([
-    fetch('assets/head.bin').then((r) => { if (!r.ok) throw new Error('head.bin ' + r.status); return r.arrayBuffer() }),
-    new THREE.TextureLoader().loadAsync('assets/head-face.jpg'),
+    fetch(bin).then((r) => { if (!r.ok) throw new Error(bin + ' ' + r.status); return r.arrayBuffer() }),
+    new THREE.TextureLoader().loadAsync(photo),
   ])
   face.colorSpace = THREE.SRGBColorSpace; face.anisotropy = 4
   const hl = new DataView(buf).getUint32(0, true), parts = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl))), base = 4 + hl
@@ -82,7 +85,7 @@ const HAIR_PARS = `
 */
 function shadeHead (parts, geos) {
   const A = 72, E = 36, top = new Float32Array(A * E), C = V()
-  const hi = parts.findIndex((p) => p.kind === 'hair'), hp = geos[hi].attributes.position.array
+  const hi = parts.findIndex((p) => p.kind === 'hair'), hp = hi < 0 ? [] : geos[hi].attributes.position.array
   const box = new THREE.Box3().setFromBufferAttribute(geos[parts.findIndex((p) => p.kind === 'head')].attributes.position); box.getCenter(C)
   const cell = (x, y, z) => { const r = Math.hypot(x, y, z) || 1; return [(Math.atan2(z, x) / Math.PI * 0.5 + 0.5) * A, Math.acos(clamp(y / r, -1, 1)) / Math.PI * E, r] }
   for (let i = 0; i < hp.length; i += 3) { const [a, e, r] = cell(hp[i] - C.x, hp[i + 1] - C.y, hp[i + 2] - C.z), k = Math.min(E - 1, e | 0) * A + (a | 0) % A; if (r > top[k]) top[k] = r }
@@ -128,8 +131,12 @@ function shadeHead (parts, geos) {
   })
 }
 
-/* ---------- keeper and medics ---------- */
-/** a friendly rounded toy head; its chin sits at y = 0. o: { skin, hair, beard, hat: 'santa' | 'cap', size } — one mesh, one draw call */
+/* ---------- keeper ---------- */
+/** the scanned head, chin at y = 0 */
+export const loadKeeperHead = () => loadHead('assets/keeper-head.bin', 'assets/keeper-face.jpg')
+
+/* ---------- medics ---------- */
+/** a friendly rounded toy head; its chin sits at y = 0. o: { skin, hair, beard, hat: 'cap', size } — one mesh, one draw call */
 export function toyHead (o) {
   const B = new Builder(), skin = col(o.skin), hair = col(o.hair), hairLight = hair.clone().lerp(col(0xc98a52), 0.22), rosy = skin.clone().lerp(col(0xd9482f), 0.3), black = col(0x120d0b)
   const paint = (range, c, fn) => { for (let i = range[0]; i < range[1]; i++) { const k = clamp(fn(B.p[i]), 0, 1); if (k > 0) B.c[i] = B.c[i].clone().lerp(c, k) } }
@@ -198,36 +205,7 @@ export function toyHead (o) {
   } })
   tuft(B, hr, 0.0055, 44, hair, hairLight, true)
 
-  if (o.hat === 'santa') {
-    const red = col(0xc8141d), redDeep = col(0x8f0a14), fur = col(0xfffaf2), brimC = V(0, 0.274, -0.012), tilt = -0.1
-    // felt cone that flops over to one side, with two soft folds
-    const n = 22, rings = [], C = (t) => V(0.2 * t * t, 0.262 + 0.262 * Math.sin(t * 1.95) / Math.sin(1.57), -0.012 - 0.055 * t), d = V()
-    for (let i = 0; i <= n; i++) {
-      const t = i / n, p = C(t); d.copy(C(Math.min(1, t + 0.02))).sub(C(Math.max(0, t - 0.02))).normalize()
-      const u = V(1, 0, 0).addScaledVector(d, -d.x).normalize(), v = V().crossVectors(d, u).negate(), fold = Math.exp(-Math.pow((t - 0.5) / 0.045, 2)) * 0.11 + Math.exp(-Math.pow((t - 0.69) / 0.04, 2)) * 0.13, r = (0.158 * Math.pow(1 - t, 0.74) + 0.014) * (1 - fold)
-      rings.push({ p, rx: r, rz: r, u, v, c: red, m: 'felt', ao: 1 - fold * 3.6 })
-    }
-    rings.push({ ...rings[n], p: C(1.01), rx: 0.002, rz: 0.002 })
-    const cone = B.loft(rings, { seg: 24 })
-    paint(cone, redDeep, (p) => 0.2 + 0.25 * noise(p.x * 34, p.y * 34, p.z * 34))
-    B.shade(cone, (p) => mix(0.35, 1, smooth(0.29, 0.345, p.y - p.z * 0.1)))
-    // fluffy brim and pompom
-    const rows = [], mids = [], S = 62, Q = 11, base = B.count, tr = new THREE.Euler(tilt, 0, 0)
-    for (let i = 0; i <= S; i++) {
-      const a = i / S * Math.PI * 2, row = [], c = V(Math.cos(a) * 0.16, 0, Math.sin(a) * 0.157)
-      for (let j = 0; j < Q; j++) {
-        const f = j / Q * Math.PI * 2, dir = V(Math.cos(a) * Math.cos(f), Math.sin(f), Math.sin(a) * Math.cos(f)), q0 = c.clone().addScaledVector(dir, 0.034), k = fluff(q0, 33)
-        const q = c.clone().addScaledVector(dir, 0.0335 + 0.009 * k).applyEuler(tr).add(brimC), inside = smooth(0.2, -0.7, Math.cos(f))
-        row.push(i === S ? rows[0][j] : B.vert(q, fur, 'fur', (0.62 + 0.38 * smooth(-0.6, 0.5, k)) * mix(1, 0.5, inside)))
-      }
-      rows.push(row); mids.push(c.applyEuler(tr).add(brimC))
-    }
-    B.strip(rows, mids)
-    B.shade([base, B.count], (p, nn) => 1 - 0.3 * smooth(0, -1, nn.y))
-    const e = C(1), pom = B.blob(V(e.x + 0.012, e.y - 0.014, e.z), 0.047, 0.047, 0.047, fur, 'fur', { seg: 22, rows: 14 })
-    for (let i = pom[0]; i < pom[1]; i++) { const q = B.p[i], v = V().subVectors(q, V(e.x + 0.012, e.y - 0.014, e.z)), k = fluff(q, 36); q.addScaledVector(v, 0.2 * k); B.f[i][0] *= 0.6 + 0.4 * smooth(-0.6, 0.5, k) }
-    B.shade([...face], (p) => mix(0.3, 1, smooth(0.258, 0.2, p.y - p.z * 0.1))); if (o.beard) B.shade(hr, (p) => mix(0.35, 1, smooth(0.25, 0.17, p.y)))
-  } else if (o.hat === 'cap') {
+  if (o.hat === 'cap') {
     const blue = col(0x1f3b73), edge = col(0x16294f)
     const dome = B.blob(V(0, 0.216, -0.006), 0.186, 0.184, 0.187, blue, 'sock', { seg: 32, rows: 18, fix: (q, d) => { q.y = Math.max(q.y, 0.012); const seam = Math.abs(((Math.atan2(d.z, d.x) / Math.PI * 3 + 6.5) % 1) - 0.5); q.multiplyScalar(1 - 0.012 * smooth(0.035, 0, seam) * smooth(0.02, 0.3, d.y)) } })
     B.shade(dome, (p) => mix(0.7, 1, smooth(0.226, 0.25, p.y)))
