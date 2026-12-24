@@ -11,7 +11,8 @@ import { createMedics } from './medics.js'
 import { createGift } from './gift.js'
 import { buildStadium, setupLook, ballTexture } from './stadium.js'
 import { loadLegendHead, loadKeeperHead, toyHead } from './toyhead.js'
-import { TXT, pick, fillPage, fitText, fitSub } from './textes.js'
+import { TXT, pick, fillPage, fitText } from './textes.js'
+import { createTalk, react } from './bulles.js'
 
 const $ = (id) => document.getElementById(id)
 fillPage()
@@ -245,15 +246,19 @@ function heartbeat (on, interval = 900) {
 /* ======================================================================
    Overlay helpers
    ====================================================================== */
-function banner (text, { sub = '', cls = '', hold = false } = {}) {
+function banner (text, { cls = '', hold = false } = {}) {
   const b = $('banner')
   b.className = ''
   void b.offsetWidth
-  $('bannerSub').style.display = sub ? '' : 'none'
   b.className = `${cls} ${hold ? 'hold' : 'show'}`
-  fitText($('bannerText'), text); fitSub($('bannerSub'), sub)
+  fitText($('bannerText'), text)
 }
 function hideBanner () { $('banner').className = '' }
+const talk = createTalk({ heads: { luapoz: legendHead, macwon: keeperHead }, camera })
+function showBonus (list) { // under the score
+  const b = $('plus'); b.className = ''; void b.offsetWidth
+  b.replaceChildren(...list.map((t) => { const s = document.createElement('span'); s.textContent = t; return s })); if (list.length) b.className = 'show'
+}
 function cinematic (on, red = false) {
   $('bars').classList.toggle('on', on)
   $('vignette').classList.toggle('on', on)
@@ -270,6 +275,7 @@ const S = {
   best: +localStorage.getItem('pl_best') || 0,
   ts: 1, tsTarget: 1, shake: 0, excite: 0,
   shot: null, outcome: null, decisive: null, hinted: false,
+  rhythm: { talks: 0, taunts: 0, tense: false, last: -9, taunt: false }, // of this round; last = the kick that was interrupted last
   cam: { pos: V(), look: V(), k: 3 },
 }
 const ballS = { pos: SPOT.clone(), vel: V(), mode: 'rest', t: 0, prev: null }
@@ -290,15 +296,17 @@ function camTo (pos, look, k = 3, cut = false) {
   if (cut) { camera.position.copy(pos); camLook.copy(look) }
 }
 
-// how good he is, round by round: a casual player scores with about 72, 70, 68, 64 and 61 % of his shots
+// how good he is, round by round. Placement decides: around the middle 34, 23, 14, 11 and 8 % go in, hard into a top corner 78 down to 54 %,
+// into a bottom corner 85 down to 72 %; always the same corner is worse. Somebody who aims well gets to the present in about one game out of five
 function skill () {
   const r = Math.min(S.round, 4), more = Math.max(0, S.round - 4)
   const h = S.habit, n = h.length, side = n > 1 && Math.sign(h[n - 1]) === Math.sign(h[n - 2]) ? Math.sign(h[n - 1]) : 0 // twice to the same side: he expects a third
   return {
-    read: [0.34, 0.38, 0.42, 0.46, 0.5][r] + Math.min(0.2, more * 0.05),
-    err: [1.0, 0.95, 0.88, 0.8, 0.74][r], // metres of misread
-    reach: [2.4, 2.5, 2.6, 2.7, 2.8][r] + Math.min(0.15, more * 0.05), // metres the pelvis can travel
-    dive: Math.max(0.24, 0.37 - r * 0.03),
+    middle: [0.62, 0.76, 0.87, 0.91, 0.94][r], // how often he reads a shot around the middle…
+    read: [0.22, 0.27, 0.32, 0.37, 0.42][r] + Math.min(0.2, more * 0.05), // … and one into a corner (pocket() in keeper.js)
+    err: [0.85, 0.81, 0.75, 0.68, 0.63][r], // metres of misread
+    reach: [2.5, 2.6, 2.7, 2.8, 2.9][r] + Math.min(0.15, more * 0.05), // metres the pelvis can travel
+    dive: Math.max(0.22, 0.33 - r * 0.03),
     react: Math.max(0.04, 0.12 - r * 0.02),
     side,
   }
@@ -308,7 +316,7 @@ function roundText () { return ROUNDS[S.round] || TXT.prolongation(S.round - ROU
 function updateHud () {
   $('roundName').textContent = roundText().court
   $('score').textContent = S.score
-  $('tag').textContent = S.decisive === 'win' ? TXT.balleDeMatchCourt : S.decisive === 'lose' ? TXT.butObligatoireCourt : ''
+  $('tag').textContent = S.decisive === 'win' ? TXT.balleDeMatch : S.decisive === 'lose' ? TXT.butObligatoire : ''
   const dots = $('dots'); dots.innerHTML = ''
   for (let i = 0; i < KICKS; i++) {
     const d = document.createElement('i')
@@ -330,19 +338,19 @@ function startGame () {
   startRound()
 }
 function startRound () {
-  S.kick = 0; S.results = []
+  S.kick = 0; S.results = []; S.rhythm = { talks: 0, taunts: 0, tense: false, last: -9, taunt: false }
   if (S.round === FINAL) gift.prepare()
   $('modal').classList.add('hidden')
   resetKick()
   setState('intro')
   camTo(V(-9, 9, -6), V(0, 1, 2), 8, true) // a cut, so nobody sees him jump back to his place
   sfx.whistle()
-  banner(roundText().nom, { cls: 'small white low', sub: roundText().sous })
+  banner(roundText().nom, { cls: 'small white low' })
 }
 function resetKick () {
   ballS.pos.copy(SPOT); ballS.vel.set(0, 0, 0); ballS.mode = 'rest'; ball.rotation.set(0, 0, 0)
   keeper.mood = 'ready' // he walks back to the middle by himself
-  taunts.cancel()
+  taunts.cancel(); talk.stop()
   player.pose = 'idle'
   faceWiggle = 0
   S.outcome = null
@@ -355,17 +363,19 @@ function resetKick () {
   updateHud()
 }
 function beginAim () {
-  if (S.decisive) {
+  const theMoment = S.round === FINAL && S.decisive === 'win'
+  if (S.decisive && (theMoment || !S.rhythm.tense)) { // the big build-up once a round; after that only the heartbeat
+    S.rhythm.tense = true
     setState('tension')
     cinematic(true)
     heartbeat(true, 850)
     crowdTo(0.015, 1.2)
-    const theMoment = S.round === FINAL && S.decisive === 'win'
-    const [title, sub] = pick(theMoment ? TXT.balleDeFinale : S.decisive === 'win' ? TXT.balleDeMatch : TXT.butObligatoire)
-    banner(title, { cls: S.decisive === 'win' ? 'small low' : 'small red low', sub })
+    if (theMoment) talk.play([['luapoz', TXT.balleDeFinale, { wait: 0.35 }]])
+    else banner(S.decisive === 'win' ? TXT.balleDeMatch : TXT.butObligatoire, { cls: S.decisive === 'win' ? 'small low' : 'small red low' })
   } else {
     setState('aim')
     camTo(AIM_CAM.pos, AIM_CAM.look, 3)
+    if (S.decisive) { heartbeat(true, 850); crowdTo(0.015, 1.2) }
   }
 }
 
@@ -433,7 +443,8 @@ function updateAimPreview () {
 let swipe = null
 canvas.addEventListener('pointerdown', (e) => {
   initAudio()
-  if (S.state === 'taunt' && S.st > 0.5) { hideBanner(); afterKick(); return }
+  if (S.state === 'taunt' && S.st > 0.5) { afterKick(); return }
+  if (S.state === 'after') { talk.next(); return }
   if (S.state !== 'aim') return
   e.preventDefault()
   swipe = { pts: [{ x: e.clientX, y: e.clientY, t: performance.now() }] }
@@ -516,21 +527,35 @@ function resolveShot () {
   outcome(v)
 }
 
+const FAST = 0.85 // from this power on, somebody may remark on it
+// Pace: one bubble (or exchange) and one gesture of the keeper a round at most, never after two shots in a row, nothing after the
+// first shot; and in the first round he keeps his gestures to himself until the second miss
+function comment (kind, fast) {
+  const r = S.rhythm, calm = S.kick > 0 && S.kick - r.last > 1, misses = S.results.filter((v) => v === false).length
+  r.taunt = calm && kind !== 'but' && !r.taunts && misses >= (S.round ? 1 : 2) && (r.talks > 0 || Math.random() < 0.5)
+  const { title, lines } = react(kind, calm && !r.taunt && !r.talks && (fast || Math.random() < 0.6), fast)
+  if (r.taunt) { r.taunts++; r.last = S.kick }
+  if (lines) { r.talks++; r.last = S.kick }
+  if (title) banner(title, { cls: kind === 'but' ? '' : 'red small' })
+  if (!lines) return
+  const wait = kind === 'but' ? (lines[0][0] === 'macwon' ? 1.9 : 0.9) : 0.85 // his silence lasts a little longer when he has just been beaten
+  talk.play(lines.map(([who, text], i) => [who, text, { ...(i ? {} : { wait }), on: () => { if (who === 'macwon' && lines.length > 1) keeperFace.to('smug', 0.2) } }]))
+}
+
 function outcome (type, extra = {}) {
   S.tsTarget = 1
   heartbeat(false)
   const sh = S.shot
   S.outcome = type
   ballS.mode = 'phys'
+  const high = sh.ty > GOAL_H, fast = sh.power > FAST
   if (type === 'goal') {
     S.results[S.kick] = true; S.goals++
-    let pts = 100; const sub = []
-    if (extra.topBins) { pts += 50; sub.push(TXT.bonus.lucarne(50)) }
-    if (extra.banana) { pts += 25; sub.push(TXT.bonus.courbe(25)) }
-    if (S.decisive) { pts += 50; sub.push(TXT.bonus.decisif(50)) }
-    S.score += pts
-    const [title, joke] = pick(TXT.but)
-    banner(title, { sub: sub.join(' · ') || joke })
+    let pts = 100; const plus = []
+    if (extra.topBins) { pts += 50; plus.push(TXT.bonus.lucarne) }
+    if (extra.banana) { pts += 25; plus.push(TXT.bonus.courbe) }
+    if (S.decisive) { pts += 50; plus.push(TXT.bonus.decisif) }
+    S.score += pts; showBonus(plus)
     ballS.vel.set(0, -0.5, -9)
     netHit(sh.tx, sh.ty, 1)
     S.excite = 3; S.shake = 0.5
@@ -538,6 +563,7 @@ function outcome (type, extra = {}) {
     keeper.mood = 'beaten'
     player.pose = 'celebrate'
     strikerMotion.celebrate({ big: S.decisive || extra.topBins, early: S.kick < 2 })
+    if (S.decisive) { S.rhythm.taunt = false; banner(TXT.butDecisif) } else comment('but', fast)
   } else {
     S.results[S.kick] = false
     player.pose = 'sad'
@@ -545,39 +571,36 @@ function outcome (type, extra = {}) {
     if (type === 'save') {
       const side = Math.sign(sh.tx - keeper.pos.x) || 1
       ballS.vel.set(side * rand(2, 4), rand(1, 4), rand(4, 7))
-      const [title, sub] = pick(TXT.arret)
-      banner(title, { cls: 'red', sub })
       keeper.mood = 'happy'
       sfx.save(); S.shake = 0.25
     } else if (type === 'post') {
       ballS.vel.set(Math.sign(sh.tx || 1) * 2.5, sh.ty > 2.2 ? 3.5 : 1, 6)
-      const [title, sub] = pick(extra.bar ? TXT.barre : TXT.poteau)
-      banner(title, { cls: 'red small', sub })
       sfx.post(); sfx.groan(); S.shake = 0.35
       keeper.mood = 'relief'
     } else {
       ballS.vel.copy(ballS.to).sub(ballS.prev || SPOT).setLength(18)
-      const [title, sub] = pick(sh.ty > GOAL_H ? TXT.dessus : TXT.aCote)
-      banner(title, { cls: 'red small', sub })
       sfx.groan()
       keeper.mood = 'relief'
     }
+    comment(type === 'save' ? 'arret' : type === 'post' ? (extra.bar ? 'barre' : 'poteau') : high ? 'dessus' : 'aCote', fast)
   }
   S.kick++
   updateHud()
   setState('after')
 }
 
-// after every shot he keeps out: a close look at what he thinks of you. Tap to skip
+// after some of the shots that miss (comment): a close look at what he thinks of you. Tap to skip
 function startTaunt () {
   if (!taunts.play()) return false
   setState('taunt'); cinematic(true); crowdTo(0.05, 1)
-  const [title, sub] = pick(TXT.provocations[taunts.name])
-  banner(title, { cls: 'red small low', sub })
+  hideBanner(); talk.stop()
+  const said = TXT.provocations[taunts.name]
+  if (said) talk.play([['macwon', said, { wait: 2.6 }]])
   return true
 }
 function afterKick () {
-  if (S.outcome !== 'goal' && S.state === 'after' && startTaunt()) return
+  if (S.outcome !== 'goal' && S.state === 'after' && S.rhythm.taunt && startTaunt()) return
+  hideBanner(); talk.stop()
   const goals = S.results.filter(Boolean).length
   const left = KICKS - S.results.length
   cinematic(false); crowdTo(0.07, 1)
@@ -587,6 +610,7 @@ function afterKick () {
   setState('setup')
   camTo(AIM_CAM.pos, AIM_CAM.look, 4, true) // cut: he is back on his mark
 }
+const maybe = (list) => list.length && Math.random() < 0.5 ? `${pick(list)}<br><br>` : ''
 function roundWon () {
   S.decisive = null
   const perfect = S.results.length === NEEDED && S.results.every(Boolean)
@@ -596,15 +620,13 @@ function roundWon () {
   const w = S.results.filter(Boolean).length, l = S.results.length - w
   const next = S.round + 1 === FINAL
   if (next) setTimeout(gift.prepare, 600) // loads the props of the last scene while he reads
-  const { titre, texte } = pick(TXT.gagne)
-  showModal(titre, [texte, TXT.resultat(w, l, S.score) + (perfect ? `<br>${TXT.sansFaute(150)}` : ''), ...(next ? [TXT.avantFinale] : [])].join('<br><br>'), next ? TXT.versFinale : TXT.suivant, () => { S.round++; startRound() })
+  showModal(TXT.gagne.titre, maybe(TXT.gagne.phrases) + TXT.resultat(w, l, S.score) + (perfect ? `<br>${TXT.sansFaute(150)}` : ''), next ? TXT.versFinale : TXT.suivant, () => { S.round++; startRound() })
 }
 function gameOver () {
   S.decisive = null; updateHud()
   saveBest()
   sfx.whistle()
-  const { titre, texte } = pick(TXT.perdu)
-  showModal(titre, `${texte}<br><br>${TXT.bilan(roundText().en, S.goals, S.score, S.best)}`, TXT.rejouer, startGame, -14)
+  showModal(TXT.perdu.titre, maybe(TXT.perdu.phrases) + TXT.bilan(roundText().en, S.goals, S.score, S.best), TXT.rejouer, startGame, -14)
 }
 function saveBest () {
   if (S.score > S.best) { S.best = S.score; localStorage.setItem('pl_best', S.best) }
@@ -625,13 +647,13 @@ function showModal (title, html, btn, fn, faceRot = 6, delay = 600) {
    ====================================================================== */
 const trip = { t: 0 }
 const ending = createEnding({
-  P, striker: strikerMotion, face, trip, ballS, ball, scene, camera, camTo, keeper, sfx, tone, noise, heartbeat, crowdTo, banner, hideBanner, cinematic, flash,
+  P, striker: strikerMotion, face, trip, ballS, ball, scene, camera, camTo, keeper, sfx, tone, noise, heartbeat, crowdTo, banner, hideBanner, talk, cinematic, flash,
   shake: (v) => { S.shake = Math.max(S.shake, v) }, onStart: () => { setState('trip'); player.pose = 'trip' },
 })
 const medicsMotion = createMedics({ P, medics, scene, face, ankle: ending.ankle, camTo, on: (what) => {
-  if (what === 'enter') { banner(TXT.chute.secours[0], { cls: 'small white low', sub: TXT.chute.secours[1] }); sfx.applause() }
+  if (what === 'enter') sfx.applause()
   if (what === 'putDown') noise(0.25, 300, 0.004, 0.09, 'lowpass')
-  if (what === 'yelp') { banner(TXT.chute.mauvaisPied[0], { cls: 'small red low', sub: TXT.chute.mauvaisPied[1] }); sfx.gasp(); S.shake = Math.max(S.shake, 0.5) }
+  if (what === 'yelp') { talk.play([['luapoz', TXT.chute.mauvaisPied]]); sfx.gasp(); S.shake = Math.max(S.shake, 0.5) }
   if (what === 'drop') { noise(0.5, 260, 0.004, 0.12, 'lowpass'); S.shake = Math.max(S.shake, 0.35) }
   if (what === 'off') sfx.applause()
 } })
@@ -645,7 +667,7 @@ function updateMedics (rdt) {
 // then the bench, and the real present
 const gift = createGift({
   P, medics, scene, camera, renderer, face, ankle: ending.ankle, stadium, camTo, canvasTex, sfx, tone, noise, crowdTo, onLeave: theEnd,
-  onStart: () => { medicsMotion.reset(); player.pose = 'trip'; keeper.mood = 'ready'; setState('gift'); cinematic(false); hideBanner(); $('hud').classList.add('hidden') },
+  onStart: () => { medicsMotion.reset(); player.pose = 'trip'; keeper.mood = 'ready'; setState('gift'); cinematic(false); hideBanner(); talk.stop(); $('hud').classList.add('hidden') },
 })
 
 function theEnd () {
@@ -674,9 +696,9 @@ function updatePlayer (dt) {
 const _look = V()
 function updateKeeper (dt) {
   // he watches the ball; in the ending, the man on the ground
-  if (keeper.mood === 'shock') P.j.hips.getWorldPosition(_look); else _look.copy(taunts.busy ? camera.position : ballS.pos)
+  if (keeper.mood === 'shock') P.j.hips.getWorldPosition(_look); else _look.copy(taunts.busy || (talk.who === 'macwon' && S.state === 'after') ? camera.position : ballS.pos)
   // you take your time? so does he
-  if (S.state === 'aim' && !swipe && !S.decisive && S.st > 7 && !taunts.busy && (S.st - 7) % 9 < dt) taunts.play()
+  if (S.state === 'aim' && !swipe && !S.decisive && S.round > 0 && !S.rhythm.taunts && S.st > 9 && !taunts.busy && taunts.play()) S.rhythm.taunts++
   keeperMotion.update(dt, keeper.mood, _look)
   taunts.update()
   if (keeper.mood !== keeper.felt) { keeper.felt = keeper.mood; if (!taunts.busy) keeperFace.to(...({ happy: ['laugh', 0.2], beaten: ['rage', 0.15], relief: ['smug', 0.3], shock: ['shock', 0.15] }[keeper.mood] || ['neutral', 0.4])) }
@@ -749,18 +771,22 @@ function updateCamera (dt) {
   } else if (st === 'taunt') {
     if (taunts.shot(_ik1, _ik2)) camTo(_ik1, _ik2, 30, S.st === 0 || !S.tauntCut)
     S.tauntCut = true
-    if (!taunts.busy || S.st > 9) { S.tauntCut = false; afterKick() }
+    if ((!taunts.busy && !talk.busy) || S.st > 9) { S.tauntCut = false; afterKick() }
   } else if (st === 'after') {
     S.tauntCut = false
     const cutAt = S.outcome === 'goal' ? 0.45 : 0.7
     if (S.st > cutAt) {
-      const first = !S.camCut; S.camCut = true
-      if (strikerMotion.shot(_ik1, _ik2)) camTo(_ik1, _ik2, 30, first)
+      const on = talk.who === 'macwon' ? 'macwon' : 'luapoz', first = S.camCut !== on; S.camCut = on
+      if (on === 'macwon') { // whoever speaks is in the picture
+        keeperHead.getWorldPosition(_hp)
+        camTo(_ik1.set(_hp.x + 0.3, Math.max(0.45, _hp.y + 0.06), _hp.z + 1.75), _ik2.set(_hp.x, _hp.y + 0.16, _hp.z), first ? 30 : 7, first)
+      } else if (strikerMotion.shot(_ik1, _ik2)) camTo(_ik1, _ik2, 30, first)
     } else {
-      S.camCut = false
+      S.camCut = ''
       camTo(V(0.7, 2.5, 15), ballS.pos.clone().lerp(V(-0.1, 1, 0), 0.7), 3)
     }
-    if (S.st > (S.outcome === 'goal' ? 3.8 : 2.6)) afterKick()
+    if (talk.busy) S.saidAt = S.st // everybody gets to finish, and you to read it
+    if (S.st > Math.max(S.outcome === 'goal' ? 3 : 2.1, (S.saidAt || 0) + 0.35)) { S.saidAt = 0; afterKick() }
   }
 }
 
@@ -805,6 +831,7 @@ function step (rdt) {
     camera.position.x += rand(-s, s); camera.position.y += rand(-s, s)
   }
   camera.updateMatrixWorld()
+  talk.update(rdt)
   face.update(dt)
   legendHead.rotation.z = faceWiggle * 0.8
   updateAimPreview()
@@ -856,4 +883,4 @@ Promise.all([headReady, keeperHeadReady, texturesReady]).then(() => {
 }).catch((e) => { console.error(e); window.plFailed() })
 
 // test hooks
-window.__pl = { aimRing, aimPath, getSwipe: () => swipe, readSwipe, S, shoot, startGame, ballS, keeper, player, trip, TRIP, P, K, medics, camera, scene, renderer, THREE, camTo, legendHead, keeperMotion, taunts, keeperFace, keeperHead, strikerMotion, face, ending, medicsMotion, gift, step, startTrip, setState, resetKick, beginAim, quality, FINAL, stadium, setSharp }
+window.__pl = { talk, outcome, aimRing, aimPath, getSwipe: () => swipe, readSwipe, S, shoot, startGame, ballS, keeper, player, trip, TRIP, P, K, medics, camera, scene, renderer, THREE, camTo, legendHead, keeperMotion, taunts, keeperFace, keeperHead, strikerMotion, face, ending, medicsMotion, gift, step, startTrip, setState, resetKick, beginAim, quality, FINAL, stadium, setSharp }

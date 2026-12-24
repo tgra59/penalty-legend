@@ -24,7 +24,7 @@ const sm = (a, b, t) => { t = clamp((t - a) / (b - a), 0, 1); return t * t * (3 
 const PI = Math.PI, BALL_R = 0.11, TOP = 0.215, UPRIGHT = 1.5 * PI // facing −x, side-on to the player
 
 // real seconds; from TRIP.medics on it is up to medics.js
-export const TRIP = { ball: 1.2, twist: 3, twang: 4.1, land: 6.15, medics: 11.9 }
+export const TRIP = { ball: 1.2, twist: 3, twang: 4.1, land: 6.15, keeper: 12.1, medics: 14.6 }
 export const endText = TXT.fin.texte
 
 // plan times (action seconds after the foot meets the ball)
@@ -45,7 +45,7 @@ const TWIST = [
   [3.7, [0, 6, 0.03, 0.1]], [3.84, [0, 8.5, 0.08, 0.5]], [3.98, [0, 9.25, 0.14, 1]], [TRIP.twang, [0, 9.5, 0.18, 1]], [4.28, [0, -1.15, -0.2, 0]], [4.36, [0, 0.75, 0.12, 0]], [4.44, [0, -0.45, -0.07, 0]], [4.52, [0, 0.22, 0.03, 0]], [4.6, [0, 0, 0, 0]],
 ]
 
-export function createEnding ({ P, striker, face, trip, ballS, ball, scene, camera, camTo, keeper, sfx, tone, noise, heartbeat, crowdTo, banner, hideBanner, cinematic, flash, shake, onStart }) {
+export function createEnding ({ P, striker, face, trip, ballS, ball, scene, camera, camTo, keeper, sfx, tone, noise, heartbeat, crowdTo, banner, hideBanner, talk, cinematic, flash, shake, onStart }) {
   const K = striker.tools, J = P.j, W = striker.debug.W, { track, sample } = K
   const pace = track(PACE.map(([T, s, r]) => [T, [s], [r]]))
   const one = [0], six = [0, 0, 0, 0, 0, 0], q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), Z = V(0, 0, 1), Y = V(0, 1, 0), Q0 = new THREE.Quaternion(), v1 = V(), v2 = V()
@@ -273,11 +273,11 @@ export function createEnding ({ P, striker, face, trip, ballS, ball, scene, came
   const CUES = [
     [0.02, () => { face.to('effort', 0.25) }],
     [S0 + 0.01, () => { tone('sine', 210, 90, 0.5, 0.004, 0.16); tone('triangle', 320, 180, 0.12, 0.01, 0.25); heartbeat(false); face.to('shock', 0.05); face.look(0, -1); shake(0.12) }],
-    [S0 + 0.06, () => { banner(TXT.chute.ballon[0], { cls: 'small white low', sub: TXT.chute.ballon[1] }) }],
+    [S0 + 0.06, () => { talk.play([['luapoz', TXT.chute.ballon]]) }],
     [S0 + 0.3, () => { face.look(0, 0); for (let i = 0; i < 9; i++) tone('triangle', 260 + (i % 2) * 90 + i * 14, 200 + i * 14, 0.13, 0.005, 0.07, i * 0.115) }],
     [S0 + OFF - 0.02, () => { tone('sine', 900, 240, 0.14, 0.05, 0.8); face.to('shock', 0.1, 1); face.look(0, -1) }],
     [real(TRIP.twist), () => { face.to('pain', 0.05); tone('triangle', 170, 90, 0.4, 0.005, 0.14); tone('sawtooth', 210, 120, 0.1, 0.02, 0.2, 0.22, 700); for (let i = 0; i < 13; i++) { const d = 0.48 + 0.55 * Math.pow(i / 12, 1.7); tone('square', 190 + i * 34, 230 + i * 38, 0.07, 0.004, 0.05, d, 1400); noise(0.09, 900 + i * 130, 0.004, 0.04, 'bandpass', d) } }], // squeak, squeak, then the ratchet of the rubber band
-    [S0 + SNAP, () => { tone('sawtooth', 130, 620, 0.2, 0.01, 0.35, 0, 1500); tone('triangle', 90, 300, 0.4, 0.004, 0.3); flash(); shake(0.7); banner(TXT.chute.cheville[0], { cls: 'crack', sub: TXT.chute.cheville[1] }); cinematic(true, true); face.shake(1); face.to('scream', 0.05); keeper.mood = 'shock' }],
+    [S0 + SNAP, () => { tone('sawtooth', 130, 620, 0.2, 0.01, 0.35, 0, 1500); tone('triangle', 90, 300, 0.4, 0.004, 0.3); flash(); shake(0.7); talk.stop(); banner(TXT.chute.cheville, { cls: 'crack' }); cinematic(true, true); face.shake(1); face.to('scream', 0.05); keeper.mood = 'shock' }],
     [S0 + SNAP + 0.03, () => { for (let i = 0; i < 5; i++) tone('sine', 300 - i * 25, 190 - i * 18, 0.2 / (1 + i * 0.4), 0.01, 0.14, i * 0.15); setTimeout(() => sfx.gasp(), 350) }],
     [S0 + 1.5, () => { tone('sine', 260, 1300, 0.16, 0.05, 0.75); face.to('shock', 0.2); face.shake(0) }],
     [S0 + UP + 0.17, () => { hideBanner(); cinematic(true); face.to('neutral', 0.12); face.look(0, 0) }], // deadpan, straight at you
@@ -287,13 +287,14 @@ export function createEnding ({ P, striker, face, trip, ballS, ball, scene, came
     [S0 + LAND + 0.4, () => { for (let i = 0; i < 5; i++) tone('sine', 1500 + (i * 370) % 900, 1500 + (i * 370) % 900, 0.035, 0.01, 0.16, i * 0.13) }],
     [S0 + LAND + 1.08, () => { face.look(0, -1); face.to('neutral', 0.3) }],
     [S0 + LAND + 1.2, () => { swell(0.4) }], [S0 + LAND + 1.4, () => { swell(0.75); face.to('shock', 0.2) }], [S0 + LAND + 1.6, () => { swell(1.05) }],
-    [S0 + LAND + 1.88, () => { face.look(0, 0); face.to('scream', 0.12); face.shake(1); say(360, 640, 0.17, 0.28); say(640, 420, 0.17, 0.75, 0.24); say(645, 415, 0.1, 0.75, 0.26); banner(TXT.chute.cri[0], { cls: 'small white low', sub: TXT.chute.cri[1] }); shake(0.35) }],
+    [S0 + LAND + 1.88, () => { face.look(0, 0); face.to('scream', 0.12); face.shake(1); say(360, 640, 0.17, 0.28); say(640, 420, 0.17, 0.75, 0.24); say(645, 415, 0.1, 0.75, 0.26); banner(TXT.chute.cri, { cls: 'small white low' }); shake(0.35) }],
     [S0 + LAND + 2.75, () => { face.to('pain', 0.25); face.shake(0.5); say(420, 260, 0.1, 0.35, 0.1); say(440, 250, 0.1, 0.35, 0.5); hideBanner() }],
     [S0 + LAND + 3.7, () => { face.to('scream', 0.12, 0.8); face.look(-0.5, 0) }],
     ...[3.87, 4.09, 4.29].map((p) => [S0 + LAND + p, () => { tone('sine', 120, 50, 0.6, 0.003, 0.12); noise(0.25, 500, 0.004, 0.08); shake(0.16) }]),
     [S0 + LAND + 4.45, () => { face.to('effort', 0.15); face.look(0, -0.7); face.shake(0) }], ...[4.62, 4.82].map((p) => [S0 + LAND + p - 0.03, () => { noise(0.22, 1500, 0.05, 0.13) }]),
     [S0 + LAND + 4.9, () => { say(200, 250, 0.08, 0.25); face.to('effort', 0.1, 1); face.look(0, 0) }],
     [S0 + LAND + REST - 0.03, () => { tone('sine', 100, 40, 0.7, 0.003, 0.2); noise(0.3, 300, 0.004, 0.12, 'lowpass'); shake(0.25); face.to('whimper', 0.25); face.shake(0.4); sfx.trombone() }],
+    [real(TRIP.keeper), () => { talk.play([['macwon', TXT.chute.pasMoi, { wait: 0.6, low: true }]]) }],
   ]
   const swell = (to) => { tr.big = { from: ankle.swollen, to, at: s }; tone('sine', 180 + to * 160, 420 + to * 260, 0.2, 0.02, 0.16); ankle.throb = 1 }
   function blowUp () { // each puff overshoots like a balloon
@@ -326,6 +327,8 @@ export function createEnding ({ P, striker, face, trip, ballS, ball, scene, came
     [[R(4.38), -0.5, 0.75, 11.75, 0.2, 0.44, 10], [R(5.2), -0.42, 0.78, 11.95, 0.2, 0.44, 10], [R(5.6), -0.42, 0.8, 11.95, 0.2, 0.4, 10]],
     // the whimper
     [[R(5.6), 0.16, 1.0, 10.42, 0.62, 0.32, 9.98], [99, 0.16, 1.0, 10.42, 0.62, 0.32, 9.98]],
+    // the only witness, who has come forward to (0.6, 3.4): see shock in keeper.js
+    [[TRIP.keeper, 0.78, 1.5, 5.5, 0.6, 1.5, 3.4], [99, 0.78, 1.5, 5.5, 0.6, 1.5, 3.4]],
   ].map((l) => ({ at: l[0][0], tr: track(l.map((e) => [e[0], e.slice(1)])) }))
   const cam = [0, 0, 0, 0, 0, 0]
   function film () {

@@ -39,12 +39,16 @@ const STICK_DIVE = {
   lHip: [-0.1, 0, 0.12], lKnee: [0.15, 0, 0], rHip: [-0.5, 0, -0.12], rKnee: [0.9, 0, 0], lAnk: [0.6, 0, 0], rAnk: [0.6, 0, 0],
 }
 const STICK_LOW = [] // how far the diving body reaches below the pelvis, per 0.1 rad of roll
+// how well a shot is placed: 0 = around the middle, 1 = in one of the four corners. Halfway up beside the post is worth about half
+export const pocket = (x, y) => sm(1.5, 2.75, Math.abs(x)) * mix(0.45, 1, sm(0.3, 0.75, Math.abs(y - 1.15) / 1.15))
 export function decideSave (sk, sh, base, feet, hands, T, ballR, halfW) {
   let gx, gy
+  const well = pocket(sh.tx, sh.ty), err = sk.err * mix(0.4, 1, well) // near him he hardly misjudges
   // bent shots fool him; soft shots give him time to read it
-  if (Math.random() < (sk.read + (1 - sh.power) * 0.25) * (1 - Math.abs(sh.curve) * 1.2)) {
-    gx = sh.tx + rand(-sk.err, sk.err) + sh.curve * 2
-    gy = sh.ty + rand(-sk.err, sk.err) * 0.6
+  const habit = sk.side && Math.abs(sh.tx) > 0.7 ? (Math.sign(sh.tx) === sk.side ? 0.22 : -0.1) : 0 // a third time to the same side; or the other side, just when he has got used to this one
+  if (Math.random() < (mix(sk.middle, sk.read, well) + habit + (1 - sh.power) * 0.25) * (1 - Math.abs(sh.curve) * 0.7)) {
+    gx = sh.tx + rand(-err, err) + sh.curve * 2
+    gy = sh.ty + rand(-err, err) * 0.6
   } else {
     gx = sk.side && Math.random() < 0.6 ? sk.side * rand(1.4, 3.2) : [-3, -1.6, 0, 1.6, 3][Math.floor(Math.random() * 5)]
     gy = rand(0.3, 2.1)

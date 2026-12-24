@@ -21,7 +21,7 @@ var INSTALL = IPHONE && !APP && !/[?&]web\b/.test(location.search)
 if (INSTALL) document.documentElement.className = 'install'
 else {
   var link = function (rel, href, as) { var l = document.createElement('link'); l.rel = rel; l.href = href; if (as) { l.as = as; l.crossOrigin = '' } document.head.appendChild(l) };
-  ['lib/three.module.js', 'lib/three.core.js', 'game.js', 'textes.js', 'rig.js', 'body.js', 'toykit.js', 'keeper.js', 'striker.js', 'ending.js', 'medics.js', 'gift.js', 'gift-props.js', 'face.js', 'keeper-face.js', 'glove.js', 'taunts.js', 'toyhead.js', 'stadium.js', 'turf.js', 'goal.js', 'backdrop.js'].forEach(function (m) { link('modulepreload', m) });
+  ['lib/three.module.js', 'lib/three.core.js', 'game.js', 'textes.js', 'bulles.js', 'rig.js', 'body.js', 'toykit.js', 'keeper.js', 'striker.js', 'ending.js', 'medics.js', 'gift.js', 'gift-props.js', 'face.js', 'keeper-face.js', 'glove.js', 'taunts.js', 'toyhead.js', 'stadium.js', 'turf.js', 'goal.js', 'backdrop.js'].forEach(function (m) { link('modulepreload', m) });
   [['assets/head.bin', 'fetch'], ['assets/head-face.jpg', 'image'], ['assets/keeper-head.bin', 'fetch'], ['assets/keeper-face.jpg', 'image'], ['assets/grass.webp', 'image']].forEach(function (p) { link('preload', p[0], p[1]) })
 }
 </script>
@@ -89,15 +89,10 @@ if (!INSTALL) (function () {
   var $ = function (id) { return document.getElementById(id) }
   // rough download sizes in KB; everything else counts as 10
   var size = { 'three.core.js': 370, 'three.module.js': 170, 'head.bin': 1150, 'face.png': 700, 'grass.webp': 350, 'head-face.jpg': 200, 'keeper-head.bin': 400, 'keeper-face.jpg': 130, 'icon-192.png': 0, 'icon-180.png': 0 }
-  var total = 3470 + 19 * 10, got = 0, shown = 0, seen = {}, done = false
+  var total = 3470 + 20 * 10, got = 0, shown = 0, seen = {}, done = false
   // les phrases de chargement (les autres textes sont dans textes.js) : apostrophe courbe ’ obligatoire
   var lines = [
     'Gonflage du ballon… à la bouche.',
-    'Réveil d’El Macwon…',
-    'Recours au 49.3… Chargement adopté.',
-    'Repassage du numéro 10…',
-    'Déneigement à la petite cuillère…',
-    'Appel aux Bleus… Raccroché.',
     'Recherche du talent… 0 résultat.',
     'Échauffement… Déjà essoufflé.',
     'Zidane est prévenu.',
@@ -120,7 +115,7 @@ if (!INSTALL) (function () {
     var real = Math.min(1, got / total) * 0.94
     shown = Math.max(shown, real, Math.min(shown + 0.004, real + 0.12, 0.95)); draw()
   }, 120)
-  var n = 0, talk = setInterval(function () { $('loadText').textContent = lines[++n % lines.length] }, 1700)
+  var n = 0, talk = setInterval(function () { $('loadText').textContent = lines[++n % lines.length] }, 2400)
   var slow = setTimeout(function () { clearInterval(talk); $('loadText').textContent = 'Connexion lente. Comme Luapoz.' }, 25000)
   function stop () { clearInterval(tick); clearInterval(talk); clearTimeout(slow) }
   window.plReady = function () {
@@ -152,10 +147,10 @@ if (!INSTALL) (function () {
 <div id="hud" class="hidden">
   <div class="hud-l"><span id="roundName"></span><span id="tag"></span></div>
   <div class="hud-c" id="dots"></div>
-  <div class="hud-r"><span id="score">0</span></div>
+  <div class="hud-r"><span id="score">0</span><div id="plus"></div></div>
 </div>
 
-<div id="banner"><b id="bannerText"></b><small id="bannerSub"></small></div>
+<div id="banner"><b id="bannerText"></b></div>
 <div id="hint" class="hidden"><span class="finger"></span><span data-txt="aide"></span></div>
 
 <div id="menu" class="panel">

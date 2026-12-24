@@ -18,10 +18,10 @@ import { createGiftProps } from './gift-props.js'
 import { person, track, stand, step, bones } from './medics.js'
 
 export const TEXT = {
-  title: 'LE BANC DE TOUCHE', titleSub: 'Son poste naturel',
+  title: 'LE BANC DE TOUCHE',
   parcel: 'UN COLIS POUR LUAPOZ',
   prompt: 'TAPOTE POUR DÉBALLER', remind: 'Allez, tape !',
-  tear: ['Doucement…', 'Il a deux mains gauches.', 'Et deux pieds gauches.', 'Plus fort !', 'Ça vient…'],
+  tear: ['Doucement…', '', 'Plus fort !', '', 'Ça vient…'], // un par coup ; vide = rien de nouveau
   card: 'JOYEUX NOËL, LUAPOZ !',
   cardText: 'Un habillage sur mesure pour ta manette PS5. Du foot sans entorse, enfin.',
   small: 'En cours de livraison. Arrivée prévue début janvier, si tout va bien.',
@@ -308,7 +308,7 @@ export function createGift ({ P, medics, scene, camera, renderer, face, ankle, s
   /* ---------- sounds, faces, words ---------- */
   const rip = (k) => { for (let i = 0; i < 9; i++) noise(0.3 + 0.12 * (i % 2), 1500 + 420 * i + 300 * k, 0.003, 0.035, 'bandpass', i * 0.021); noise(0.16, 5200, 0.02, 0.16, 'highpass', 0.04) }
   const CUES = [
-    [0, () => { face.reset(); face.to('whimper', 0.3, 0.9); face.look(0, -0.6); crowdTo(0.04, 1) }], [0.55, () => caption(TEXT.title, TEXT.titleSub)], [1.45, () => noise(0.16, 700, 0.12, 0.6, 'lowpass')], [2.2, () => face.look(0.4, -0.8)], [2.7, () => face.to('dazed', 0.3, 0.35)],
+    [0, () => { face.reset(); face.to('whimper', 0.3, 0.9); face.look(0, -0.6); crowdTo(0.04, 1) }], [0.55, () => caption(TEXT.title)], [1.45, () => noise(0.16, 700, 0.12, 0.6, 'lowpass')], [2.2, () => face.look(0.4, -0.8)], [2.7, () => face.to('dazed', 0.3, 0.35)],
     [3.12, () => { tone('sine', 300, 620, 0.25, 0.01, 0.14); face.to('pain', 0.07); face.shake(0.7) }], [3.75, () => { face.to('whimper', 0.35); face.shake(0.3); face.look(0, -0.3) }], [4.35, () => { for (const [i, f] of [523, 659, 784].entries()) tone('triangle', f, f, 0.12, 0.01, 0.2, i * 0.11) }], [4.7, () => caption(TEXT.parcel)],
     [5.95, () => { noise(0.3, 900, 0.01, 0.16); tone('sine', 520, 1100, 0.14, 0.02, 0.22) }], [6.02, () => { face.to('shock', 0.06); face.look(0, -0.5); face.shake(0) }], [6.95, () => { face.to('whimper', 0.3, 0.7); face.look(0, 0) }], [8.5, () => { noise(0.3, 240, 0.004, 0.1, 'lowpass'); face.to('neutral', 0.3); face.look(0, -0.5) }],
     [9.02, () => noise(0.22, 420, 0.004, 0.06, 'lowpass')], [9.35, () => noise(0.22, 420, 0.004, 0.06, 'lowpass')], [9.5, () => { face.to('weakSmile', 0.35, 0.6); face.look(0, 0) }],
@@ -322,7 +322,7 @@ export function createGift ({ P, medics, scene, camera, renderer, face, ankle, s
   function tap () {
     if (!api.on || api.done || t < READY - 0.35 || taps >= TAPS) return
     if (tapAt.length && clockT - tapAt[tapAt.length - 1] < 0.09) return
-    tapAt.push(clockT); idle = 0; caption(TEXT.tear[taps], '', 'line'); taps++; FACES[taps - 1](); rip(taps); kick('rot', [0, -1.3, (taps % 2 ? 1 : -1) * 1.1, 0]); tapBox.classList.remove('late'); tapBox.style.setProperty('--k', taps); if (taps === TAPS) tapBox.classList.remove('in')
+    tapAt.push(clockT); idle = 0; if (TEXT.tear[taps]) caption(TEXT.tear[taps], '', 'line'); taps++; FACES[taps - 1](); rip(taps); kick('rot', [0, -1.3, (taps % 2 ? 1 : -1) * 1.1, 0]); tapBox.classList.remove('late'); tapBox.style.setProperty('--k', taps); if (taps === TAPS) tapBox.classList.remove('in')
   }
   function onDown (e) {
     if (!api.on || e.target.closest('button')) return

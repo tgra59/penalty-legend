@@ -1,20 +1,24 @@
 /*
   textes.js — TOUS les textes du jeu. Pour changer une blague, c’est ici, et seulement ici.
 
+  L’esprit
+    - Pas de petite ligne sous les titres. Un titre est seul, ou il n’y en a pas.
+    - Les blagues sont dites, dans une bulle, par Luapoz (il tutoie) ou El Macwon (il vouvoie).
+    - Le jeu d’abord : la plupart des tirs n’ont qu’un titre, ou rien. Une seule bulle (ou un échange) et une seule provocation
+      du gardien par tour, jamais sur deux tirs de suite, et rien de tout ça au premier tir. Réglages : « rhythm » dans game.js.
+    - Comme elles sont rares, les bulles doivent toutes être bonnes : pas de réplique de remplissage.
+
   Mode d’emploi
     - Chaque texte est entre deux accents graves : `comme ceci`. Les apostrophes et les guillemets y sont permis.
-    - Une liste [ … ] = plusieurs versions, tirées au sort, jamais deux fois la même de suite. On peut en ajouter ou en
-      enlever (en garder au moins une). Ne pas oublier la virgule à la fin de la ligne.
-    - Une affiche s’écrit [`GROS TITRE`, `petite ligne dessous`]. Titre : 1 à 4 mots. Petite ligne : 25 signes, pas plus. Le plus court gagne.
-      La taille du titre s’adapte toute seule, sur une ou deux lignes. La petite ligne passe seule en majuscules.
+    - Une liste [ … ] = plusieurs versions, tirées au sort ; toutes passent avant qu’une revienne. On peut en ajouter ou en
+      enlever, et même vider une liste de « tirs » : cette forme n’est alors plus utilisée. Garder la virgule à la fin de la ligne.
+    - Un échange s’écrit [`Luapoz dit`, `El Macwon répond`]. Une bulle : 40 signes au plus.
+      Elle reste affichée le temps de la lire (réglage : tempsDeLecture dans bulles.js).
     - ${…} = un nombre rempli par le jeu : à garder tel quel. <b>…</b> = en jaune, <br> = à la ligne (écrans seulement).
     - Les espaces fines avant ! ? ; : et dans « » se mettent toutes seules : taper une espace normale.
 
   Surprise à préserver : avant « la chute », aucune allusion aux chevilles, aux entorses, aux béquilles, aux soins
   ni au risque de glisser. Ça vaut pour les panneaux, visibles dès le menu, et pour l’écran de chargement.
-
-  Le gardien s’appelle El Macwon. Le ton : la satire politique (49.3, taxes, pouvoir d’achat, dette…).
-  Les blagues sur l’hôpital attendent la chute, à cause de la surprise ci-dessus.
 
   Quelques endroits à part, car lus avant ce fichier :
     - l’écran de chargement et le titre (LUAPOZ… VS EL MACWON) : index.html
@@ -28,7 +32,7 @@ const TEXTES = {
 
   /* ---------- menu ---------- */
   menu: {
-    regle: `5 tirs. 3 buts. Tu passes.`,
+    regle: `5 tirs. 3 buts. Tu passes.<br>Vise les coins, le milieu est gardé.`,
     commandes: `Trace ton tir du bout du doigt.<br>Long : haut. Vif : fort. Courbé : enroulé.`,
     jouer: `JOUER, HÉLAS`,
     record: `RECORD`,
@@ -38,180 +42,103 @@ const TEXTES = {
 
   /* ---------- pendant le match ---------- */
   aide: `TRACE VERS LE HAUT`,
-  balleDeMatchCourt: `BALLE DE MATCH`, // en rouge, en haut à gauche
-  butObligatoireCourt: `BUT OBLIGATOIRE`,
 
-  // nom : l’affiche ; court : en haut à gauche ; en : « Sorti en… » ; sous : la petite ligne de l’affiche
+  // nom : l’affiche ; court : en haut à gauche ; en : « Sorti en… »
   tours: [
-    { nom: `PHASE DE POULES`, court: `POULES`, en: `en phase de poules`, sous: `3 buts sur 5` },
-    { nom: `HUITIÈME DE FINALE`, court: `HUITIÈME`, en: `en huitième`, sous: `Une enquête est ouverte` },
-    { nom: `QUART DE FINALE`, court: `QUART`, en: `en quart`, sous: `Un Grenelle est convoqué` },
-    { nom: `DEMI-FINALE`, court: `DEMI`, en: `en demi`, sous: `La France pouffe` },
-    { nom: `LA FINALE`, court: `LA FINALE`, en: `en finale`, sous: `Zidane a annulé son dîner` },
+    { nom: `PHASE DE POULES`, court: `POULES`, en: `en phase de poules` },
+    { nom: `HUITIÈME DE FINALE`, court: `HUITIÈME`, en: `en huitième` },
+    { nom: `QUART DE FINALE`, court: `QUART`, en: `en quart` },
+    { nom: `DEMI-FINALE`, court: `DEMI`, en: `en demi` },
+    { nom: `LA FINALE`, court: `LA FINALE`, en: `en finale` },
   ],
   // après la finale, sans fin
-  prolongation: (n) => ({ nom: `PROLONGATION ${n}`, court: `PROLONGATION ${n}`, en: `en prolongation`, sous: `Le car est reparti` }),
+  prolongation: (n) => ({ nom: `PROLONGATION ${n}`, court: `PROLONGATION ${n}`, en: `en prolongation` }),
 
-  /* ---------- avant un tir décisif ---------- */
-  balleDeMatch: [
-    [`BALLE DE MATCH…`, `inchallah`],
-    [`SILENCE !`, `L'Élysée consulte`],
-    [`À UN BUT DU BONHEUR`, `Le maire relit son discours`],
-    [`RETENEZ VOTRE SOUFFLE`, `Il sera bientôt taxé`],
-  ],
-  // le tir pour gagner la finale (celui où il marche sur le ballon)
-  balleDeFinale: [
-    [`LE BUT D'UNE VIE`, `Le préfet est ému`],
-    [`BALLE DE FINALE`, `Zidane s'est levé`],
-  ],
-  butObligatoire: [
-    [`BUT OBLIGATOIRE`, `Décret publié cette nuit`],
-    [`INTERDIT DE RATER`, `Sinon, c'est 135 €`],
-    [`DERNIÈRE CHANCE`, `Avant la dissolution`],
-  ],
+  /* ---------- avant un tir décisif : en rouge en haut à gauche, et en grand la première fois du tour ---------- */
+  balleDeMatch: `BALLE DE MATCH`,
+  butObligatoire: `BUT OBLIGATOIRE`,
+  balleDeFinale: `Zidane me regarde.`, // bulle de Luapoz, avant le tir pour gagner la finale
 
-  /* ---------- but ! (s’il y a un bonus, il remplace la petite ligne) ---------- */
-  but: [
-    [`BUUUUT !`, `Ça passe crème, comme un 49.3`],
-    [`QUEL BOULET !`, `Une vraie balle de flashball`],
-    [`ADOPTÉ !`, `Sans vote, évidemment`],
-    [`EL MACWON CENSURÉ`, `Enfin une motion qui passe`],
-    [`GARDIEN, DÉMISSION !`, `Il nomme un autre gardien`],
-    [`ÇA FILE AU FOND !`, `Comme le pouvoir d'achat`],
-    [`ÇA GRIMPE !`, `Comme le prix du plein`],
-    [`ENCORE UN 49.3 !`, `On ne les compte plus`],
-    [`TROU DANS LE BUDGET`, `Et dans la défense`],
-    [`IL L'A FAIT !`, `Sans cabinet de conseil`],
-    [`ZIDANE A SOURI`, `On a les images`],
-  ],
-  bonus: {
-    lucarne: (n) => `LUCARNE NETTOYÉE +${n}`, // tout en haut, dans l’angle
-    courbe: (n) => `BANANE +${n}`, // tir enroulé
-    decisif: (n) => `SANG-FROID +${n}`, // but décisif
+  /* ---------- après un tir ---------- */
+  tirs: {
+    but: {
+      titres: [`BUT !`, `BUUUUUT !`, `GOLAZO !`],
+      luapoz: [],
+      macwon: [],
+      echanges: [
+        [`C'est passé crème.`, `Comme un 49.3.`],
+        [`T'as plongé où, là ?`, `Et à droite, et à gauche.`],
+        [`T'étais où ?`, `Au Touquet.`],
+      ],
+    },
+    arret: {
+      titres: [`ARRÊTÉ !`, `NON.`],
+      luapoz: [],
+      macwon: [`Prélevé à la source.`],
+      echanges: [[`Je voulais juste un but…`, `Traversez la rue.`]],
+    },
+    poteau: { titres: [`POTEAU !`], luapoz: [], macwon: [], echanges: [[`Poteau !`, `Oui, un ami à moi.`]] },
+    barre: { titres: [`LA BARRE !`], luapoz: [], macwon: [], echanges: [] },
+    dessus: { titres: [`TROP HAUT !`], luapoz: [`Il va redescendre ?`], macwon: [], echanges: [] },
+    aCote: { titres: [`À CÔTÉ !`], luapoz: [], macwon: [`Je n'ai même pas bougé.`], echanges: [[`Le terrain penche !`, `À droite, oui.`]] },
   },
+  // quand la balle part très vite, à la place des autres bulles : El Macwon, après avoir encaissé le but, ou après l’avoir arrêtée
+  patate: {
+    but: [`Putain, un vrai flashball, celle-là !`, `Bordel, sacrée patate…`],
+    arret: [`Bordel, sacrée patate…`],
+  },
+  butDecisif: `BUUUUUT !`,
+  // sous le score, en haut à droite
+  bonus: { lucarne: `LUCARNE +50`, courbe: `ENROULÉ +25`, decisif: `SANG-FROID +50` },
 
-  /* ---------- raté ---------- */
-  arret: [
-    [`ARRÊTÉ !`, `Par 49.3`],
-    [`EL MACWON DIT NON`, `Et en même temps, oui`],
-    [`CAPTÉ !`, `Comme votre salaire`],
-    [`MOTION REJETÉE !`, `Il reste en place`],
-    [`TAXÉ !`, `Le ballon aussi`],
-    [`TRAVERSE LA RUE`, `Tu trouveras un but`],
-    [`PRÉLEVÉ À LA SOURCE`, `Merci de votre effort`],
-    [`NON.`, `Le débat est clos`],
-  ],
-  poteau: [
-    [`POTEAU !`, `Nommé ministre dans l'heure`],
-    [`POTEAU RENTRANT ?`, `Ah, non`],
-    [`TOC, TOC !`, `Guichet fermé, voir le site`],
-  ],
-  barre: [
-    [`LA BARRE !`, `Elle recule, comme la retraite`],
-    [`TRANSVERSALE !`, `En français : raté`],
-    [`BOÏÏÏNG !`, `Saint-Frusquin croit qu'il est midi`],
-    [`ÇA COGNE EN HAUT !`, `En bas, ça paie`],
-  ],
-  dessus: [
-    [`TROP HAUT !`, `Comme la facture de gaz`],
-    [`PAR-DESSUS !`, `Un renne touché. Il va bien`],
-    [`EN ORBITE !`, `Il y croise la dette`],
-    [`DANS LES NUAGES !`, `Le gouvernement salue`],
-  ],
-  aCote: [
-    [`À CÔTÉ !`, `Comme une promesse`],
-    [`DEHORS !`, `Dissolution du ballon`],
-    [`PRESQUE !`, `Ouvrons un grand débat`],
-    [`C'EST LE PARKING !`, `Payant, évidemment`],
-  ],
-
-  /* ---------- El Macwon vous provoque (après un tir raté). Une liste par geste ---------- */
+  /* ---------- les provocations d’El Macwon, après certains tirs ratés : le geste suffit. Une bulle est possible par geste ---------- */
   provocations: {
-    doigt: [[`IL VOUS A ENTENDUS`, `Voici sa réponse`], [`DIALOGUE SOCIAL`, `Première proposition`], [`CONSULTATION CITOYENNE`, `Résultat : un doigt`]],
-    flashball: [[`MAINTIEN DE L'ORDRE`, `Tout s'est bien passé`], [`SOMMATION D'USAGE`, `Après le tir`], [`PAN !`, `Aucune bavure, dit-il`]],
-    poches: [[`LES CAISSES SONT VIDES`, `Il a bien cherché`], [`PLUS UN ROND !`, `Demandez aux actionnaires`], [`ET VOTRE AUGMENTATION ?`, `Voilà, voilà`]],
-    billet: [[`500 € EN FUMÉE`, `C'étaient les vôtres`], [`BUDGET ADOPTÉ`, `Bien au chaud`], [`IL FAIT DES ÉCONOMIES`, `De chauffage`]],
+    billet: `C'était le vôtre.`, // quand le billet brûle
   },
 
-  /* ---------- écran : tour gagné ---------- */
-  gagne: [
-    { titre: `ÇA PASSE !`, texte: `En force, comme d'habitude.` },
-    { titre: `QUALIFIÉ !`, texte: `Pour fêter ça, on ferme une école.` },
-    { titre: `IL A OSÉ`, texte: `El Macwon évoque un manque de pédagogie.` },
-  ],
+  /* ---------- écran : tour gagné (la phrase d’El Macwon : une fois sur deux) ---------- */
+  gagne: { titre: `QUALIFIÉ !`, phrases: [`El Macwon : « Ce n'est pas une défaite. C'est une réforme. »`] },
   resultat: (pour, contre, score) => `Victoire <b>${pour} à ${contre}</b> · Score <b>${score}</b>`,
   sansFaute: (n) => `Sans-faute <b>+${n}</b>`,
-  avantFinale: `Et maintenant, <b>LA FINALE</b>.`,
   suivant: `TOUR SUIVANT`,
   versFinale: `EN FINALE !`,
 
-  /* ---------- écran : éliminé ---------- */
-  perdu: [
-    { titre: `ÉLIMINÉ`, texte: `Il coûtait un pognon de dingue.` },
-    { titre: `COMMUNIQUÉ`, texte: `El Macwon vous a entendus. Il ne change rien.` },
-    { titre: `RETOUR EN CAR`, texte: `Le train a été supprimé.` },
-    { titre: `FLASH SPÉCIAL`, texte: `Un numéro vert est ouvert. Il sonne occupé.` },
-    { titre: `L'AVIS DE L'EXPERT`, texte: `« Il est grand. » Rapport facturé au contribuable.` },
-    { titre: `RESTONS DIGNES`, texte: `Zidane a tout vu. Il n'a rien dit.` },
-    { titre: `BONNE NOUVELLE`, texte: `La défaite n'est pas imposable. Pas encore.` },
-  ],
+  /* ---------- écran : éliminé (idem) ---------- */
+  perdu: { titre: `ÉLIMINÉ`, phrases: [`El Macwon : « Il n'y a pas de but magique. »`, `Luapoz : « On rentre comment ? »`] },
   bilan: (en, buts, score, record) => `Sorti <b>${en}</b><br>Buts <b>${buts}</b> · Score <b>${score}</b><br>Record <b>${record}</b>`,
   rejouer: `REJOUER`,
 
   /* ---------- la chute ---------- */
   chute: {
-    ballon: [`TIENS, UN BALLON…`, ``], // il pose le pied dessus
-    cheville: [`CROUIC !`, `C'était une cheville`], // elle se détend comme un ressort
-    cri: [`AAAAAÏE !`, `Entendu à Saint-Frusquin`],
-    secours: [`LES SECOURS !`, `Les urgences sont fermées`], // les deux brancardiers arrivent
-    mauvaisPied: [`PAS CELUI-LÀ !`, ``], // ils attrapent la cheville blessée
+    ballon: `Tiens, un ballon.`, // bulle : il pose le pied dessus
+    cheville: `CROUIC !`, // titre : elle se détend comme un ressort
+    cri: `AAAAAÏE !`, // titre
+    pasMoi: `C'est pas moi.`, // bulle d’El Macwon, tout bas
+    mauvaisPied: `Pas celui-là !`, // bulle : les brancardiers attrapent la cheville blessée
   },
 
   /* ---------- écran de fin, après le cadeau ---------- */
   fin: {
     titre: `ENTORSE NATIONALE`,
-    texte: (buts, score) => `Ça aurait pu, mais non, car tu es un sous-doué du foot qui se fait des entorses en glissant sur les balles.<br><br>Cheville : pastèque.<br>Prochain rendez-vous : dans huit mois.<br>Talent : stable, hélas.<br><br>Buts <b>${buts}</b> · Score <b>${score}</b>`,
+    texte: (buts, score) => `Ça aurait pu, mais non, car tu es un sous-doué du foot qui se fait des entorses en glissant sur les balles.<br><br>Buts <b>${buts}</b> · Score <b>${score}</b>`,
     rejouer: `REJOUER EN BOITANT`,
   },
 
-  /* ---------- panneaux publicitaires : du grand n’importe quoi, 34 signes au plus.
+  /* ---------- panneaux publicitaires : 34 signes au plus.
      Le premier est toujours affiché ; sept autres sont tirés au sort à chaque chargement (en garder au moins huit). ---------- */
   panneaux: [
     `EL MACWON : C'EST SON PROJEEEET`,
-    `LE PHASME EST LA NOUVELLE NOISETTE`,
-    `LE 49.3 SE DÉGUSTE FROID`,
     `ICI, BIENTÔT, UNE TAXE`,
-    `LE RUISSELLEMENT EST EN PANNE`,
     `DETTE À VENDRE, ÉTAT NEUF`,
-    `RETRAITE À 64 ANS, OU À 92`,
-    `LE PLEIN EN 36 MENSUALITÉS`,
+    `LE RUISSELLEMENT EST EN PANNE`,
     `CASSEROLES INTERDITES AU STADE`,
-    `UNE COMMISSION SUR LES COMMISSIONS`,
-    `DISSOLUTION : -50 % CE WEEK-END`,
-    `ON VOUS A COMPRIS. SUIVANT !`,
-    `LES GROS LOLOS À MARCEL`,
-    `JOYEUX NOËL, SAUF À GÉRARD`,
     `LA BISCOTTE VOUS REGARDE`,
     `LE MARDI EST ANNULÉ`,
-    `MANGEZ DES ESCALIERS`,
-    `TON PÈRE EST UN TABOURET`,
-    `ADOPTEZ UN RADIATEUR`,
     `RENDS-MOI MON SLIP, GÉRARD`,
-    `LE FROMAGE SAIT TOUT`,
     `MOULES À VOLONTÉ, SANS LES MOULES`,
-    `L'EAU, MAIS EN POUDRE`,
-    `DIVORCEZ D'UN POIREAU`,
-    `-30 % SUR LES BEAUX-FRÈRES`,
     `CECI EST UNE COURGETTE`,
-    `BIENTÔT ICI, UN AUTRE PANNEAU`,
-    `LA RACLETTE EST UN SPORT`,
-    `NON AU PAPIER PEINT LIQUIDE`,
-    `JEAN-MICHEL, RAPPELLE TA MÈRE`,
     `LE HOMARD N'A PAS SOUHAITÉ RÉAGIR`,
-    `VOTEZ POUR LA MOQUETTE`,
-    `UN SLIP, DEUX ITINÉRAIRES`,
-    `POULET DISPONIBLE EN MAUVE`,
-    `LE GRUYÈRE EST UNE RUMEUR`,
+    `JEAN-MICHEL, RAPPELLE TA MÈRE`,
   ],
 }
 
@@ -224,13 +151,14 @@ const propre = (v) => typeof v === 'string' ? typo(v) : typeof v === 'function' 
 
 export const TXT = propre(TEXTES)
 
-/** one entry of a list at random, never the same twice in a row */
-const lastPick = new WeakMap()
+/** one entry of a list at random; all of them come up before one comes back, and never the same twice in a row */
+const bags = new WeakMap()
 export function pick (list) {
-  const old = lastPick.get(list)
-  let i = Math.floor(Math.random() * (old === undefined ? list.length : list.length - 1))
-  if (i >= old && list.length > 1) i++
-  lastPick.set(list, i)
+  let bag = bags.get(list)
+  if (!bag) bags.set(list, bag = { left: [], last: -1 })
+  if (!bag.left.length) bag.left = list.map((_, i) => i)
+  const can = bag.left.filter((i) => i !== bag.last), i = (can.length ? can : bag.left)[Math.floor(Math.random() * (can.length || bag.left.length))]
+  bag.left.splice(bag.left.indexOf(i), 1); bag.last = i
   return list[i]
 }
 
@@ -257,18 +185,4 @@ export function fitText (el, text) {
     if (s > best * (lines.length > 1 ? 1 : 1.15)) { best = s; lines = two }
   }
   setLines(el, lines); el.style.fontSize = `${best}px`
-}
-
-/** small banner line: one line if it fits, otherwise two of about the same length */
-export function fitSub (el, text) {
-  setLines(el, [text])
-  if (el.offsetWidth <= window.innerWidth * 0.86) return
-  let best = Infinity, lines = [text]
-  for (const two of halves(text)) {
-    setLines(el, two)
-    if (el.offsetWidth > window.innerWidth * 0.86) continue
-    const cost = el.offsetWidth * (/[.,:?!…·]$/.test(two[0]) ? 0.75 : / (le|la|les|de|du|des|un|une|à|a|au|en|et|ça|se|ne|on)$/i.test(two[0]) ? 1.15 : 1) // best after a full stop or a comma, not after « les »
-    if (cost < best) { best = cost; lines = two }
-  }
-  setLines(el, lines)
 }

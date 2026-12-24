@@ -51,6 +51,10 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; t
 #tag { color: #ff4040; font-size: 12px; letter-spacing: 0; }
 .hud-l span { white-space: nowrap; }
 .hud-r { text-align: right; font-size: 24px; font-variant-numeric: tabular-nums; font-style: italic; }
+#plus { position: absolute; right: 14px; top: 100%; font-size: 13px; line-height: 1.45; font-style: normal; letter-spacing: .02em; color: #ffd400; opacity: 0; }
+#plus span { display: block; white-space: nowrap; }
+#plus.show { animation: plus 3s ease-out forwards; }
+@keyframes plus { 0% { opacity: 0; transform: translateY(8px); } 8%, 85% { opacity: 1; transform: none; } 100% { opacity: 0; transform: none; } }
 #dots { display: flex; gap: 5px; }
 #dots i {
   width: 15px; height: 15px; border-radius: 50%;
@@ -71,11 +75,6 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; t
   font-size: min(17vw, 96px); font-weight: 900; font-style: italic; letter-spacing: -.01em; line-height: 1;
   color: #ffd400; -webkit-text-stroke: 3px #0a0f1c; paint-order: stroke fill;
   text-shadow: 0 6px 0 #0a0f1c, 0 14px 30px rgba(0,0,0,.6);
-}
-#banner small {
-  margin-top: 10px; font-size: 14px; line-height: 1.3; font-weight: 900; letter-spacing: .07em;
-  text-transform: uppercase;
-  background: #0a0f1c; padding: 6px 12px; border-radius: 4px;
 }
 #banner.small b { font-size: min(10vw, 56px); }
 #banner.low { top: auto; bottom: calc(13vh + env(safe-area-inset-bottom)); }
@@ -101,6 +100,20 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; t
   85% { opacity: 1; }
   100% { opacity: 0; transform: scale(1.15) rotate(-6deg); }
 }
+
+/* ---------- speech bubbles (bulles.js places them) ---------- */
+#bulle { position: fixed; left: 0; top: 0; z-index: 3; width: max-content; max-width: min(80vw, 380px); pointer-events: none; visibility: hidden; }
+#bulle.on { visibility: visible; }
+#bulle p {
+  padding: 12px 18px 13px; border: 3px solid #0a0f1c; border-radius: 22px; background: #fff; color: #0a0f1c;
+  font-size: min(6vw, 27px); line-height: 1.16; font-weight: 800; letter-spacing: -.01em; text-align: center; text-wrap: balance;
+}
+#bulle i { position: absolute; bottom: -9px; width: 20px; height: 20px; margin-left: -10px; background: #fff; border: solid #0a0f1c; border-width: 0 3px 3px 0; border-radius: 0 0 5px 0; transform: rotate(45deg); }
+#bulle.below i { bottom: auto; top: -9px; border-width: 3px 0 0 3px; border-radius: 5px 0 0 0; }
+#bulle.lost i { display: none; }
+#bulle.low p { font-size: min(4.8vw, 21px); font-weight: 600; }
+#bulle.on p, #bulle.on i { animation: bulle .18s ease-out; }
+@keyframes bulle { from { opacity: 0; } to { opacity: 1; } }
 
 #hint {
   position: fixed; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 9vh); z-index: 2;
