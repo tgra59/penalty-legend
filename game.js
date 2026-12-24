@@ -597,7 +597,7 @@ function startTaunt () {
   setState('taunt'); cinematic(true); crowdTo(0.05, 1)
   hideBanner(); talk.stop()
   const said = TXT.provocations[taunts.name]
-  if (said) talk.play([['macwon', said, { wait: 2.6 }]])
+  if (said) talk.play([['macwon', pick(said), { wait: 2.4 }]])
   return true
 }
 function afterKick () {

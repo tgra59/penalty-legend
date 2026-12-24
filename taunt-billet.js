@@ -44,19 +44,45 @@ const FIRE = track([[LIT - 0.01, 0], [LIT + 0.1, 1.35], [LIT + 0.3, 0.85], [2.8,
 const FLICK = track([[1.84, 0], [1.87, 1.3], [1.93, 0.95], [TOSS - 0.14, 1], [TOSS - 0.05, 0]]) // the flame of the lighter
 const FACE = [[0.1, 'neutral', 0.15, 1], [0.6, 'smug', 0.2, 1], [1.95, 'sneer', 0.15, 1], [2.3, 'laugh', 0.2, 0.8], [2.85, 'smug', 0.25, 1], [3.24, 'shock', 0.08, 1], [3.5, 'blow', 0.1, 1], [3.95, 'shock', 0.1, 0.5], [4.36, 'smug', 0.2, 1]]
 
-/* ---------- the note's picture: a joke, not money ---------- */
+/* ---------- the note's picture: at a glance the purple 500, up close a joke, not money ---------- */
 function drawNote (g, w, h) {
-  const bg = g.createLinearGradient(0, 0, w, h); bg.addColorStop(0, '#8a3fd6'); bg.addColorStop(0.5, '#b57bf0'); bg.addColorStop(1, '#7a2fc6')
-  g.fillStyle = '#f6eaff'; g.fillRect(0, 0, w, h); g.fillStyle = bg; g.fillRect(22, 22, w - 44, h - 44)
-  g.lineCap = 'round'
-  // three fat arches, like a child's drawing
-  g.strokeStyle = '#d9b3ff'; g.lineWidth = 26
-  for (const [x, r] of [[640, 70], [790, 70], [940, 70]]) { g.beginPath(); g.moveTo(x - r + 12, h - 40); g.lineTo(x - r + 12, h - 130); g.arc(x, h - 130, r - 12, Math.PI, 0); g.lineTo(x + r - 12, h - 40); g.stroke() }
-  g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'
-  const text = (s, x, y, size, fill, edge, lw, max) => { g.font = `900 ${size}px "Arial Black", Arial, sans-serif`; if (edge) { g.strokeStyle = edge; g.lineWidth = lw; g.strokeText(s, x, y, max) } g.fillStyle = fill; g.fillText(s, x, y, max) }
-  text('BANQUE EL MACWON', w / 2, 78, 74, '#fff', '#4a1488', 14, w - 110)
-  text('500', 335, 310, 262, '#fff', '#4a1488', 32)
-  text('BALLES', 762, 250, 100, '#ffe14d', '#4a1488', 20, 320)
+  g.save(); g.scale(w / 914, h / 444); g.lineJoin = 'round'; g.textBaseline = 'alphabetic'
+  const poly = (fill, ...p) => { g.fillStyle = fill; g.beginPath(); for (let i = 0; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); g.closePath(); g.fill() }
+  const line = (color, width, ...p) => { g.strokeStyle = color; g.lineWidth = width; g.beginPath(); for (let i = 0; i < p.length; i += 4) { g.moveTo(p[i], p[i + 1]); g.lineTo(p[i + 2], p[i + 3]) } g.stroke() }
+  const text = (s, x, y, size, fill, { max, edge, lw = 0, weight = 700, font = 'Helvetica Neue, Arial, sans-serif', align = 'left' } = {}) => { g.font = `${weight} ${size}px ${font}`; g.textAlign = align; if (edge) { g.strokeStyle = edge; g.lineWidth = lw; g.strokeText(s, x, y, max) } g.fillStyle = fill; g.fillText(s, x, y, max) }
+  const star = (x, y, r, fill) => { const p = []; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, q = i % 2 ? r * 0.4 : r; p.push(x + Math.cos(a) * q, y + Math.sin(a) * q) } poly(fill, ...p) }
+  // paper, the lilac field, the pink one behind the big number
+  g.fillStyle = '#f3ebf6'; g.fillRect(0, 0, 914, 444)
+  let c = g.createLinearGradient(208, 0, 884, 0); c.addColorStop(0, '#d3b6e4'); c.addColorStop(0.35, '#dfc6ea'); c.addColorStop(0.55, '#d79fcf'); c.addColorStop(1, '#cdb0e2')
+  g.fillStyle = c; g.fillRect(208, 0, 676, 230); g.fillRect(208, 230, 550, 214)
+  c = g.createLinearGradient(0, 0, 0, 150); c.addColorStop(0, '#d878b8'); c.addColorStop(1, 'rgba(216,120,184,0)'); g.fillStyle = c; g.fillRect(500, 0, 384, 150)
+  // engraved waves
+  g.lineWidth = 0.9; g.strokeStyle = 'rgba(140,80,165,.3)'
+  for (let y = 6; y < 444; y += 7) { g.beginPath(); for (let x = 208; x <= (y < 230 ? 884 : 758); x += 12) g.lineTo(x, y + 3 * Math.sin(x * 0.035 + y * 0.09)); g.stroke() }
+  g.fillStyle = 'rgba(226,170,60,.75)'; for (let i = 0; i < 46; i++) { const r = i % 3 === 2; g.fillRect((r ? 790 : 216) + (i * 37) % (r ? 88 : 62), 90 + (i * 53) % (r ? 135 : 290), 5, 4) }
+  // the glass building and the block behind it
+  poly('#a56a9c', 428, 112, 470, 112, 470, 420, 428, 420); g.fillStyle = '#9b5f93'; g.fillRect(590, 142, 174, 104); g.fillRect(590, 246, 150, 106); g.fillRect(590, 352, 118, 68)
+  for (let y = 150; y < 418; y += 17) { const e = y < 240 ? 760 : y < 346 ? 736 : 704; for (let x = 598; x < e - 12; x += 19) { g.fillStyle = (x * 7 + y * 3) % 5 < 2 ? '#e3bfdc' : '#6d3468'; g.fillRect(x, y, 14, 10) } line('#6d3468', 1.5, 590, y + 13, e + 4, y + 13) }
+  for (let y = 124; y < 416; y += 13) line('#7c447a', 2, 430, y, 468, y)
+  c = g.createLinearGradient(464, 96, 600, 430); c.addColorStop(0, '#8d4384'); c.addColorStop(0.5, '#c68bbd'); c.addColorStop(1, '#8a4182'); poly(c, 464, 94, 584, 152, 600, 432, 470, 424)
+  g.save(); g.beginPath(); for (const [x, y] of [[464, 94], [584, 152], [600, 432], [470, 424]]) g.lineTo(x, y); g.clip()
+  for (const k of [0.25, 0.5, 0.75]) line('#f0d6ec', 2.5, 464 + 120 * k, 94 + 58 * k, 470 + 130 * k, 424 + 8 * k); for (let y = 130; y < 430; y += 44) line('#f0d6ec', 2.5, 460, y, 604, y + 40 - (y - 130) * 0.1); g.restore()
+  line('#5b2456', 4, 464, 94, 584, 152, 584, 152, 600, 432); g.fillStyle = '#8c5a9a'; g.fillRect(430, 420, 418, 7); poly('#c9a3d4', 700, 384, 800, 384, 850, 420, 700, 420)
+  g.fillStyle = '#4a4a86'; g.fillRect(487, 36, 27, 92)
+  // the ring of stars
+  for (const [x, y, k] of [[459, 70, 1], [545, 92, 1], [608, 152, 2], [632, 236, 2], [608, 322, 2], [545, 386, 1], [459, 408, 1], [374, 384, 1], [310, 322, 0], [286, 238, 0], [310, 152, 0], [374, 92, 0]]) star(x, y, 31, ['#d873b6', '#f0803a', '#d69a3c'][k])
+  // corners: the flag, a signature, the numbers
+  text('500', 14, 74, 62, '#c0408f', { max: 92 }); g.fillStyle = '#243f97'; g.fillRect(116, 16, 94, 63); for (let i = 0; i < 12; i++) star(163 + 21 * Math.cos(i * Math.PI / 6), 47.5 + 21 * Math.sin(i * Math.PI / 6), 5, '#ffd92e')
+  text('© BANQUE EL MACWON 2026', 228, 27, 21, '#4b2a63', { weight: 800, max: 256 })
+  g.strokeStyle = '#5a5aa0'; g.lineWidth = 3; g.beginPath(); g.moveTo(290, 98); g.lineTo(326, 92); g.lineTo(310, 120); g.quadraticCurveTo(322, 60, 344, 66); g.quadraticCurveTo(330, 96, 362, 78); g.quadraticCurveTo(390, 58, 426, 50); g.moveTo(340, 88); g.lineTo(420, 70); g.stroke()
+  c = g.createLinearGradient(540, 0, 830, 0); c.addColorStop(0, '#a3387f'); c.addColorStop(1, '#5d2a63'); text('500', 534, 148, 178, c, { max: 298, edge: '#f3dff0', lw: 7 })
+  c = g.createLinearGradient(20, 0, 150, 0); c.addColorStop(0, '#8d2f6b'); c.addColorStop(1, '#3c3470'); text('500', 18, 432, 84, c, { max: 132 })
+  text('BALLES', 160, 396, 36, '#3f2c62', { weight: 800, max: 170 }); text('DE TON RSA', 160, 432, 33, '#a3387f', { weight: 900, max: 185 })
+  // the hologram: himself, more or less
+  poly('#6f9db4', 792, 254, 878, 262, 892, 330, 838, 352, 780, 332); poly('#2f5874', 800, 262, 870, 269, 882, 325, 838, 343, 790, 326); g.fillStyle = '#bfe3ee'; g.beginPath(); g.arc(836, 303, 25, 0, 7); g.fill()
+  g.fillStyle = '#1d3a52'; for (const x of [827, 845]) { g.beginPath(); g.arc(x, 297, 3.6, 0, 7); g.fill() } g.strokeStyle = '#1d3a52'; g.lineWidth = 3.5; g.beginPath(); g.arc(836, 303, 13, 0.3, 2.84); g.stroke()
+  for (let i = 0; i < 11; i++) line('#5d2a63', 4, 856, 46 + i * 16, 894, 12 + i * 16); for (let i = 0; i < 4; i++) line('#5d2a63', 4, 856, 400 + i * 14, 894, 366 + i * 14)
+  g.restore()
 }
 
 /* ---------- shaders ---------- */

@@ -87,7 +87,7 @@ const TEXTES = {
     poteau: { titres: [`POTEAU !`, `TOC, TOC, TOC !`, `POTEAU MACWONISTE !`], luapoz: [], macwon: [], echanges: [[`Poteau !`, `Oui, un ami à moi.`]] },
     barre: { titres: [`LA BARRE !`, `BOÏÏÏNG !`], luapoz: [], macwon: [], echanges: [] },
     dessus: { titres: [`TROP HAUT !`, `EN ORBITE !`, `PLUS HAUT QUE LA DETTE !`], luapoz: [`Il va redescendre ?`], macwon: [], echanges: [] },
-    aCote: { titres: [`À CÔTÉ !`, `SUR LE PARKING !`, `PARTI EN RTT !`, `HORS SUJET !`], luapoz: [], macwon: [`Je n'ai même pas bougé.`], echanges: [[`Le terrain penche !`, `À droite, oui.`]] },
+    aCote: { titres: [`À CÔTÉ !`, `SUR LE PARKING !`, `PARTI EN RTT !`, `HORS SUJET !`], luapoz: [], macwon: [`Je n'ai même pas bougé.`, `Et ça touche le RSA…`], echanges: [[`Le terrain penche !`, `À droite, oui.`]] },
   },
   // quand la balle part très vite, à la place des autres bulles : El Macwon, après avoir encaissé le but, ou après l’avoir arrêtée
   patate: {
@@ -97,9 +97,9 @@ const TEXTES = {
   // sous le score, en haut à droite
   bonus: { lucarne: `LUCARNE +50`, courbe: `ENROULÉ +25`, decisif: `SANG-FROID +50` },
 
-  /* ---------- les provocations d’El Macwon, après certains tirs ratés : le geste suffit. Une bulle est possible par geste ---------- */
+  /* ---------- les provocations d’El Macwon, après certains tirs ratés : le geste suffit. Des bulles sont possibles pour chaque geste ---------- */
   provocations: {
-    billet: `C'était le vôtre.`, // quand le billet brûle
+    billet: [`C'était le vôtre.`, `On va lui sucrer son RSA, à lui.`], // quand le billet brûle
   },
 
   /* ---------- écran : tour gagné (la phrase d’El Macwon : une fois sur deux) ---------- */
